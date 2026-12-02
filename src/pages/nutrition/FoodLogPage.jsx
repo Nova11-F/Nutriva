@@ -271,6 +271,7 @@ export default function FoodLogPage() {
         {/* Area Utama: Pencarian (Kiri) & Input Porsi (Kanan) */}
         <div className="grid gap-5 lg:grid-cols-12 lg:items-start">
           {/* Kolom Kiri: Search & Quick Access */}
+          <div className="min-w-0 lg:col-span-7">
           <Reveal variant="slide-up">
           <Card className="flex flex-col gap-4 lg:col-span-7">
             <div className="flex flex-col gap-3">
@@ -474,9 +475,10 @@ export default function FoodLogPage() {
             )}
           </Card>
           </Reveal>
+          </div>
 
           {/* Kolom Kanan: Panel Input Porsi & Hasil Gizi */}
-          <div className="lg:col-span-5">
+          <div className="min-w-0 lg:col-span-5">
             <Reveal variant="slide-up" delay={0.1}>
             <FoodPortionPanel
               key={manualMode ? "manual" : selectedFood?.id || "empty"}
