@@ -38,7 +38,7 @@ function daysBetween(a, b) {
   return Math.abs(new Date(b) - new Date(a)) / 86400000;
 }
 
-async function buildContext(child, consent) {
+async function buildContext(child, consent, latestRecord = undefined) {
   if (!child) return {};
   let gender;
   try {
@@ -61,7 +61,7 @@ async function buildContext(child, consent) {
   if (gender && Number.isFinite(ageMonths) && ageMonths <= 59) {
     const rf = child.risk_factors || child.riskFactors || {};
     growthInput = { child_age_months: ageMonths, gender, ...rf };
-    const latest = await growthService.getLatest(child.id);
+    const latest = latestRecord !== undefined ? latestRecord : await growthService.getLatest(child.id);
     if (latest && daysBetween(latest.date, new Date()) <= MEASUREMENT_MAX_AGE_DAYS && latest.ageInMonths <= 59) {
       // pakai usia saat pengukuran agar z-score konsisten dengan angka tinggi/berat
       growthInput = {
@@ -138,17 +138,28 @@ export const assistantService = {
    * @param {Array<{role:'user'|'bot', text:string}>} history  pesan sebelumnya (paling baru di akhir)
    */
   async sendMessage(child, questionText, history = []) {
+    const eligibleGrowth =
+      child?.id &&
+      child?.birthDate &&
+      ageInMonthsAt(child.birthDate) <= 59;
+    const latestGrowthPromise = eligibleGrowth
+      ? growthService.getLatest(child.id).catch(() => null)
+      : Promise.resolve(null);
+
     let userId = null;
     let consent = false;
-    try {
-      const { data } = await supabase.auth.getSession();
-      userId = data?.session?.user?.id || null;
-      if (userId) consent = await getConsent(userId);
-    } catch {
-      //
-    }
+    const sessionAndConsentPromise = (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        userId = data?.session?.user?.id || null;
+        if (userId) consent = await getConsent(userId);
+      } catch {
+        // abaikan jika session gagal dibaca
+      }
+    })();
 
-    const context = await buildContext(child, consent);
+    const [, latestGrowth] = await Promise.all([sessionAndConsentPromise, latestGrowthPromise]);
+    const context = await buildContext(child, consent, latestGrowth);
     let res;
     let degraded = false;
 

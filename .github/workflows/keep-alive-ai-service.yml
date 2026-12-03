@@ -2,8 +2,8 @@ name: Keep-Alive AI Service
 
 on:
   schedule:
-    # Ping /health setiap 10 menit agar server backend gratis (Render / HF) tetap aktif tanpa cold start
-    - cron: "*/10 * * * *"
+    # Ping /health setiap 5 menit agar server backend gratis (Vercel / container) tetap aktif tanpa cold start
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       ai_service_url:

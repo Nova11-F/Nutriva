@@ -9,10 +9,28 @@
 from __future__ import annotations
 
 import json
+import threading
 
 import httpx
 
 from .config import LLMConfig
+
+
+_ORIG_HTTPX_POST = httpx.post
+_POOL_LOCK = threading.Lock()
+_POOL_CLIENT: httpx.Client | None = None
+
+
+def _post(url: str, *, json: dict, headers: dict, timeout: float):
+    """Gunakan pooled httpx.Client di produksi; patuhi monkeypatch httpx.post saat unit test."""
+    global _POOL_CLIENT
+    if httpx.post is not _ORIG_HTTPX_POST:
+        return httpx.post(url, json=json, headers=headers, timeout=timeout)
+    with _POOL_LOCK:
+        if _POOL_CLIENT is None:
+            _POOL_CLIENT = httpx.Client(http2=False)
+        client = _POOL_CLIENT
+    return client.post(url, json=json, headers=headers, timeout=timeout)
 
 
 class LLMError(RuntimeError):
@@ -39,21 +57,19 @@ def _gemini(cfg: LLMConfig, system: str, user: str) -> tuple[str, dict]:
             "generationConfig": gen}
     headers = {"x-goog-api-key": cfg.api_key, "Content-Type": "application/json", **cfg.extra_headers}
     models_to_try = [cfg.model]
-    for m in ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.8-flash"]:
+    for m in ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3.5-flash"]:
         if m not in models_to_try:
             models_to_try.append(m)
 
+    per_try_timeout = min(float(cfg.timeout_s), 20.0) if len(models_to_try) > 1 else float(cfg.timeout_s)
     last_err = None
     r = None
-    for i, model_name in enumerate(models_to_try):
+    for model_name in models_to_try:
         try:
-            r = httpx.post(f"{base}/models/{model_name}:generateContent", json=body, headers=headers, timeout=cfg.timeout_s)
+            r = _post(f"{base}/models/{model_name}:generateContent", json=body, headers=headers, timeout=per_try_timeout)
             if r.status_code < 400:
                 break
             last_err = f"HTTP {r.status_code}: {r.text[:500]}"
-            if r.status_code in (429, 503) and i < len(models_to_try) - 1:
-                import time
-                time.sleep(0.5)
         except Exception as e:
             last_err = str(e)
     else:

@@ -9,9 +9,13 @@ import TypingIndicator from "./TypingIndicator";
 import { useFetch } from "../../../hooks/useFetch";
 import { useToast } from "../../../hooks/useToast";
 import { assistantService } from "../../../services/assistantService";
+import { aiClient, isAiServiceConfigured } from "../../../services/aiClient";
 import { suggestedQuestions } from "../../../data/chatMessages";
 import { motion, AnimatePresence } from "motion/react";
 import Reveal from "../../../components/Reveal";
+
+const PREWARM_TTL_MS = 2 * 60 * 1000;
+let lastPrewarmAt = 0;
 
 export default function AssistantChat({ child }) {
   const { showToast } = useToast();
@@ -27,6 +31,15 @@ export default function AssistantChat({ child }) {
   const bottomRef = useRef(null);
 
   const messages = cleared ? extra : [...(history ?? []), ...extra];
+
+  // Bangunkan backend serverless diam-diam saat halaman chat dibuka agar tidak cold start saat user kirim pesan
+  useEffect(() => {
+    const now = Date.now();
+    if (isAiServiceConfigured() && now - lastPrewarmAt > PREWARM_TTL_MS) {
+      lastPrewarmAt = now;
+      aiClient.health().catch(() => {});
+    }
+  }, []);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
