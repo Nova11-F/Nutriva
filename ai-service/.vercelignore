@@ -16,3 +16,4 @@ nutrition_data/
 scripts/
 Dockerfile
 .dockerignore
+pyrefly.toml

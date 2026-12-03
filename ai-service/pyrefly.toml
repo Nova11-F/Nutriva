@@ -1,0 +1,2 @@
+project-includes = ["app", "src", "tests", "api", "scripts"]
+search-path = [".", "src"]
