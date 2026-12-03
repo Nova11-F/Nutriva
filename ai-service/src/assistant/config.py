@@ -6,7 +6,7 @@ Variabel:
   LLM_BASE_URL          base URL. Kosongkan untuk default Gemini
                         (https://generativelanguage.googleapis.com/v1beta); isi untuk openai_compatible.
   LLM_MODEL             nama model persis seperti di dokumentasi provider (mis. gemini-3.5-flash-lite)
-  LLM_TEMPERATURE       default 0.2
+  LLM_TEMPERATURE       default 0.5
   LLM_TOP_P             default 0.9
   LLM_MAX_TOKENS        default 600
   LLM_MAX_TOKENS_FIELD  max_tokens | max_completion_tokens   (beberapa model OpenAI terbaru memakai yang kedua)
@@ -48,7 +48,7 @@ class LLMConfig:
     api_key: str = ""
     base_url: str = ""
     model: str = "gemini-3.5-flash-lite"
-    temperature: float = 0.2
+    temperature: float = 0.5
     top_p: float = 0.9
     max_tokens: int = 600
     max_tokens_field: str = "max_tokens"
@@ -69,7 +69,7 @@ class LLMConfig:
             api_key=e("LLM_API_KEY", ""),
             base_url=e("LLM_BASE_URL", "").rstrip("/"),
             model=e("LLM_MODEL", "gemini-3.5-flash-lite"),
-            temperature=float(e("LLM_TEMPERATURE", "0.2")),
+            temperature=float(e("LLM_TEMPERATURE", "0.5")),
             top_p=float(e("LLM_TOP_P", "0.9")),
             max_tokens=int(e("LLM_MAX_TOKENS", "600")),
             max_tokens_field=e("LLM_MAX_TOKENS_FIELD", "max_tokens"),

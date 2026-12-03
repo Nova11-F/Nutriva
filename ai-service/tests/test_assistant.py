@@ -86,7 +86,7 @@ def test_openai_compatible_request_format(monkeypatch):
     r = ask("anakku susah makan, gimana?", cfg=cfg)
     assert seen["url"] == "https://x/v1/chat/completions"
     assert seen["headers"]["Authorization"] == "Bearer k"
-    assert seen["body"]["temperature"] == 0.2 and seen["body"]["max_tokens"] == 600
+    assert seen["body"]["temperature"] == 0.5 and seen["body"]["max_tokens"] == 600
     assert seen["body"]["response_format"] == {"type": "json_object"}
     assert r["answer"].startswith("Halo Ayah dan Bunda! Coba jadwal") and r["sources"] == GOOD["sources"]
 
