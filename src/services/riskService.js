@@ -15,6 +15,7 @@ function mapRow(r) {
     message: r.message,
     earlyAwareness: r.early_awareness,
     riskScore: r.risk_score === null ? null : Number(r.risk_score),
+    probabilities: r.probabilities || {},
     modifiableFactors: r.modifiable_factors || [],
     modelVersion: r.model_version,
   };
@@ -95,9 +96,13 @@ export const riskService = {
     const payload = buildAssessPayload(child, latestRecord);
     const res = await aiClient.assess(payload);
 
+    const isValidRecordUUID =
+      latestRecord?.id &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(latestRecord.id);
+
     const row = {
       child_id: child.id,
-      growth_record_id: payload.height_cm && latestRecord?.id ? latestRecord.id : null,
+      growth_record_id: payload.height_cm && isValidRecordUUID ? latestRecord.id : null,
       basis: res.basis,
       level: res.level,
       alert: res.alert,
@@ -118,8 +123,11 @@ export const riskService = {
         saveLocalRisk(data);
         return mapRow(data);
       }
-    } catch {
-      // gunakan localRow
+      if (error) {
+        console.warn("Gagal simpan asesmen risiko ke Supabase:", error.message);
+      }
+    } catch (err) {
+      console.warn("Gagal simpan asesmen risiko ke Supabase:", err?.message || err);
     }
     return mapRow(localRow);
   },

@@ -69,6 +69,8 @@ export function cleanRiskFactors(input = {}) {
   return out;
 }
 
+export const TOTAL_RISK_FIELDS = RISK_NUMBER_FIELDS.length + RISK_SELECT_FIELDS.length;
+
 export function countFilledRiskFactors(rf) {
   return Object.keys(cleanRiskFactors(rf)).length;
 }

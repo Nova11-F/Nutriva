@@ -6,7 +6,7 @@ import Button from "../../../components/ui/Button";
 import { useToast } from "../../../hooks/useToast";
 import { riskService } from "../../../services/riskService";
 import { isAiServiceConfigured } from "../../../services/aiClient";
-import { countFilledRiskFactors } from "../../../constants/riskFactorOptions";
+import { countFilledRiskFactors, TOTAL_RISK_FIELDS } from "../../../constants/riskFactorOptions";
 import { ageInMonthsAt } from "../../../lib/whoGrowth";
 import Reveal from "../../../components/Reveal";
 
@@ -19,6 +19,15 @@ const ALERT_STYLE = {
 const BASIS_LABEL = {
   who_measurement: "Berdasarkan pengukuran terakhir (standar WHO 2006)",
   ml_risk_profile: "Berdasarkan profil faktor risiko (model AI) karena belum ada pengukuran ≤ 90 hari",
+};
+
+const formatAssessedDate = (iso) => {
+  if (!iso) return "-";
+  return new Date(iso).toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 };
 
 export default function RiskProfileCard({ child, latestRecord }) {
@@ -91,10 +100,20 @@ export default function RiskProfileCard({ child, latestRecord }) {
             <p className="text-sm text-text">{result.message}</p>
 
             <p className="text-xs text-gray-500">
-              {BASIS_LABEL[result.basis]} ·{" "}
-              {new Date(result.assessedAt).toLocaleDateString("id-ID")} ·
-              model v{result.modelVersion}
+              {BASIS_LABEL[result.basis]} · Diperbarui{" "}
+              {formatAssessedDate(result.assessedAt)}
             </p>
+
+            {result.basis === "who_measurement" && filled > 0 && (
+              <p className="rounded-lg border border-gray-200/80 bg-surface/60 px-3 py-2 text-xs text-gray-700">
+                <span className="font-semibold">
+                  Ringkasan profil faktor risiko ({filled}/{TOTAL_RISK_FIELDS} terisi):
+                </span>{" "}
+                {result.earlyAwareness
+                  ? "Ada beberapa faktor risiko yang perlu diperhatikan bersama di bawah."
+                  : "Rendah (tidak menunjukkan sinyal risiko khusus)."}
+              </p>
+            )}
 
             {result.modifiableFactors.length > 0 && (
               <div className="rounded-lg bg-surface/70 p-3">
@@ -138,7 +157,7 @@ export default function RiskProfileCard({ child, latestRecord }) {
             }
           >
             {filled
-              ? `Perbarui faktor risiko (${filled} terisi)`
+              ? `Perbarui faktor risiko (${filled}/${TOTAL_RISK_FIELDS} terisi)`
               : "Isi faktor risiko"}{" "}
             <ChevronRight size={14} />
           </Button>
