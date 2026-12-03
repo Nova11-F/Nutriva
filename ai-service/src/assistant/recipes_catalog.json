@@ -1,0 +1,768 @@
+[
+  {
+    "title": "Bubur Daging Sapi & Wortel Lembut",
+    "slug": "bubur-daging-sapi-wortel",
+    "min_age": 6,
+    "max_age": 8,
+    "budget": "sedang",
+    "ingredients": [
+      "Beras putih",
+      "Daging sapi giling",
+      "Wortel",
+      "Minyak kelapa / UB",
+      "Bawang putih"
+    ],
+    "allergens": [
+      "daging sapi"
+    ]
+  },
+  {
+    "title": "Bubur Ikan Jagung",
+    "slug": "bubur-ikan-jagung",
+    "min_age": 6,
+    "max_age": 8,
+    "budget": "ekonomis",
+    "ingredients": [
+      "tepung jagung",
+      "ikan",
+      "tempe",
+      "pisang kepok",
+      "daun kangkung",
+      "minyak kelapa",
+      "Air matang"
+    ],
+    "allergens": [
+      "ikan",
+      "kedelai"
+    ]
+  },
+  {
+    "title": "Bubur Kanju Rumbi Ayam dan Udang",
+    "slug": "bubur-kanju-rumbi-ayam-udang",
+    "min_age": 6,
+    "max_age": 8,
+    "budget": "premium",
+    "ingredients": [
+      "nasi putih",
+      "daging ayam bagian dada",
+      "udang",
+      "wortel",
+      "jagung pipil",
+      "santan",
+      "kaldu ayam",
+      "daun pandan",
+      "bawang merah, bawang putih, kapulaga, ketumbar, kayu manis, cengkeh, merica, jintan, adas, pekak, pala",
+      "pepaya"
+    ],
+    "allergens": [
+      "udang/krustasea"
+    ]
+  },
+  {
+    "title": "Bubur Singkong Isi Ikan dan Ayam dengan Saus Jeruk",
+    "slug": "bubur-singkong-isi-ikan-ayam-saus-jeruk",
+    "min_age": 6,
+    "max_age": 8,
+    "budget": "sedang",
+    "ingredients": [
+      "singkong putih",
+      "daging ikan kembung",
+      "daging ayam",
+      "air kaldu ayam",
+      "minyak kelapa",
+      "bayam",
+      "daun salam, sereh",
+      "bawang merah, bawang putih",
+      "jeruk manis"
+    ],
+    "allergens": [
+      "ikan"
+    ]
+  },
+  {
+    "title": "Bubur Soto Ayam Santan",
+    "slug": "bubur-soto-ayam-santan",
+    "min_age": 6,
+    "max_age": 8,
+    "budget": "sedang",
+    "ingredients": [
+      "nasi putih",
+      "daging ayam",
+      "tahu",
+      "labu siam",
+      "wortel",
+      "salam, sereh, daun jeruk",
+      "minyak",
+      "santan",
+      "air kaldu ayam",
+      "bawang merah, bawang putih, kunyit, jahe",
+      "jeruk"
+    ],
+    "allergens": [
+      "kedelai"
+    ]
+  },
+  {
+    "title": "Bubur Sup Daging Kacang Merah",
+    "slug": "bubur-sup-ayam-kacang-merah",
+    "min_age": 6,
+    "max_age": 8,
+    "budget": "sedang",
+    "ingredients": [
+      "nasi",
+      "daging ayam",
+      "telur ayam",
+      "buncis",
+      "wortel",
+      "kacang merah",
+      "bawang daun",
+      "seledri",
+      "kaldu ayam",
+      "minyak untuk menumis",
+      "bawang merah, bawang putih",
+      "jeruk"
+    ],
+    "allergens": [
+      "telur"
+    ]
+  },
+  {
+    "title": "Puding Kentang Ayam dan Telur",
+    "slug": "puding-kentang-ayam-telur",
+    "min_age": 6,
+    "max_age": 8,
+    "budget": "sedang",
+    "ingredients": [
+      "kentang",
+      "daging ayam",
+      "telur puyuh",
+      "tahu kecil, kecil",
+      "wortel",
+      "labu kuning",
+      "santan",
+      "sereh, daun salam",
+      "minyak",
+      "air kaldu ayam",
+      "bawang merah, bawang putih",
+      "jeruk"
+    ],
+    "allergens": [
+      "kedelai",
+      "telur"
+    ]
+  },
+  {
+    "title": "Puree Hati Ayam & Bayam Tinggi Zat Besi",
+    "slug": "puree-hati-ayam-bayam",
+    "min_age": 6,
+    "max_age": 11,
+    "budget": "ekonomis",
+    "ingredients": [
+      "Hati ayam",
+      "Bayam hijau",
+      "Kentang",
+      "Minyak kelapa"
+    ],
+    "allergens": [
+      "ayam"
+    ]
+  },
+  {
+    "title": "Mie Kukus Telur Puyuh",
+    "slug": "mie-kukus-telur-puyuh",
+    "min_age": 9,
+    "max_age": 11,
+    "budget": "premium",
+    "ingredients": [
+      "mie instan batita atau mie keriting",
+      "telur puyuh",
+      "wortel",
+      "keju",
+      "bawang daun",
+      "Minyak untuk menggoreng",
+      "Bumbu mie instan batita",
+      "air",
+      "pepaya"
+    ],
+    "allergens": [
+      "gandum",
+      "susu",
+      "telur"
+    ]
+  },
+  {
+    "title": "Nasi Tim Ayam Lele Cincang",
+    "slug": "nasi-tim-ayam-lele-cincang",
+    "min_age": 9,
+    "max_age": 11,
+    "budget": "sedang",
+    "ingredients": [
+      "nasi putih",
+      "daging ayam",
+      "daging ikan lele",
+      "wortel",
+      "minyak",
+      "santan kental",
+      "bawang bombay",
+      "kaldu ayam",
+      "semangka"
+    ],
+    "allergens": [
+      "ikan"
+    ]
+  },
+  {
+    "title": "Nasi Tim Ikan Kembung & Labu Kuning",
+    "slug": "nasi-tim-ikan-kembung-labu",
+    "min_age": 9,
+    "max_age": 12,
+    "budget": "ekonomis",
+    "ingredients": [
+      "Beras putih",
+      "Fillet ikan kembung",
+      "Labu kuning",
+      "Tahu putih",
+      "Minyak jagung"
+    ],
+    "allergens": [
+      "ikan"
+    ]
+  },
+  {
+    "title": "Nasi Tim Ikan Telur Puyuh Wortel",
+    "slug": "nasi-tim-ikan-telur-puyuh-wortel",
+    "min_age": 9,
+    "max_age": 11,
+    "budget": "ekonomis",
+    "ingredients": [
+      "beras",
+      "ikan",
+      "telur puyuh",
+      "wortel",
+      "tomat",
+      "minyak kelapa",
+      "kaldu",
+      "pepaya"
+    ],
+    "allergens": [
+      "ikan",
+      "telur"
+    ]
+  },
+  {
+    "title": "Nasi Tim Ikan Telur Sayuran",
+    "slug": "nasi-tim-ikan-telur-sayuran",
+    "min_age": 9,
+    "max_age": 11,
+    "budget": "ekonomis",
+    "ingredients": [
+      "nasi putih",
+      "telur puyuh",
+      "ikan kembung fillet",
+      "sawi hijau",
+      "tomat",
+      "kaldu ayam",
+      "minyak kelapa",
+      "semangka"
+    ],
+    "allergens": [
+      "ikan",
+      "telur"
+    ]
+  },
+  {
+    "title": "Nasi Tim Ikan Tuna Telur Puyuh",
+    "slug": "nasi-tim-ikan-tuna-telur-puyuh",
+    "min_age": 9,
+    "max_age": 11,
+    "budget": "premium",
+    "ingredients": [
+      "nasi putih",
+      "ikan tuna",
+      "telur puyuh",
+      "wortel",
+      "tomat",
+      "minyak kelapa",
+      "kaldu ayam",
+      "pepaya",
+      "semangka"
+    ],
+    "allergens": [
+      "ikan",
+      "telur"
+    ]
+  },
+  {
+    "title": "Tim Bubur Manado Daging dan Udang",
+    "slug": "tim-bubur-manado-daging-udang",
+    "min_age": 9,
+    "max_age": 11,
+    "budget": "premium",
+    "ingredients": [
+      "nasi putih",
+      "labu kuning",
+      "daging sapi",
+      "udang kupas",
+      "jagung pipil",
+      "bayam",
+      "minyak",
+      "Garam",
+      "daun bawang",
+      "kaldu daging",
+      "bawang merah, bawang putih",
+      "buah naga"
+    ],
+    "allergens": [
+      "udang/krustasea"
+    ]
+  },
+  {
+    "title": "Nasi Ikan Kuah Kuning",
+    "slug": "nasi-ikan-kuah-kuning",
+    "min_age": 12,
+    "max_age": 23,
+    "budget": "ekonomis",
+    "ingredients": [
+      "nasi",
+      "ikan kembung",
+      "labu siam",
+      "tempe",
+      "tomat",
+      "minyak",
+      "santan",
+      "Daun salam, sereh, laos, garam, gula, jeruk nipis, air",
+      "bawang merah, bawang putih, kemiri, jahe, kunyit",
+      "semangka"
+    ],
+    "allergens": [
+      "ikan",
+      "kedelai"
+    ]
+  },
+  {
+    "title": "Nasi Soto Ayam Kuah Kuning",
+    "slug": "nasi-soto-ayam-kuah-kuning",
+    "min_age": 12,
+    "max_age": 23,
+    "budget": "sedang",
+    "ingredients": [
+      "nasi",
+      "ayam dengan tulang",
+      "soun",
+      "telur puyuh",
+      "tauge",
+      "minyak",
+      "Daun salam, serai, daun jeruk, lengkuas, garam, gula, merica",
+      "kemiri, bawang merah, bawang putih, jahe, kunyit, jintan, ketumbar",
+      "daun bawang, seledri, bawang"
+    ],
+    "allergens": [
+      "telur"
+    ]
+  },
+  {
+    "title": "Nasi Sup Telur Puyuh Bola Tahu Ayam",
+    "slug": "nasi-sup-telur-puyuh-bola-tahu-ayam",
+    "min_age": 12,
+    "max_age": 23,
+    "budget": "sedang",
+    "ingredients": [
+      "nasi putih",
+      "tahu putih",
+      "daging ayam",
+      "telur puyuh",
+      "wortel",
+      "jagung pipil kuning",
+      "brokoli",
+      "seledri",
+      "daun bawang",
+      "tepung tapioka",
+      "Garam, gula, merica",
+      "bawang",
+      "melon"
+    ],
+    "allergens": [
+      "kedelai",
+      "telur"
+    ]
+  },
+  {
+    "title": "Nugget Sayuran",
+    "slug": "nugget-sayuran",
+    "min_age": 12,
+    "max_age": 23,
+    "budget": "sedang",
+    "ingredients": [
+      "ubi jalar merah",
+      "telur ayam",
+      "daging ayam",
+      "bayam, kasar",
+      "wortel",
+      "bawang putih",
+      "Garam, minyak untuk menggoreng"
+    ],
+    "allergens": [
+      "telur"
+    ]
+  },
+  {
+    "title": "Nugget Tempe Ayam Sayuran",
+    "slug": "nugget-tempe-ayam-sayuran",
+    "min_age": 12,
+    "max_age": 23,
+    "budget": "premium",
+    "ingredients": [
+      "tempe",
+      "daging ayam",
+      "telur ayam",
+      "wortel",
+      "keju",
+      "bawang daun",
+      "bawang",
+      "bawang putih",
+      "tepung terigu",
+      "tepung tapioka",
+      "tepung panir",
+      "air, minyak untuk menggoreng",
+      "semangka"
+    ],
+    "allergens": [
+      "gandum",
+      "kedelai",
+      "susu",
+      "telur"
+    ]
+  },
+  {
+    "title": "Sup Bola Telur Puyuh & Sayur Pelangi",
+    "slug": "sup-bola-telur-puyuh-sayur",
+    "min_age": 12,
+    "max_age": 24,
+    "budget": "sedang",
+    "ingredients": [
+      "Telur puyuh",
+      "Ayam giling",
+      "Wortel dadu",
+      "Buncis",
+      "Kentang dadu kecil"
+    ],
+    "allergens": [
+      "telur",
+      "ayam"
+    ]
+  },
+  {
+    "title": "Sup Telur Puyuh Ikan Air Tawar Labu Kuning",
+    "slug": "sup-telur-puyuh-ikan-nila-labu-kuning",
+    "min_age": 12,
+    "max_age": 23,
+    "budget": "ekonomis",
+    "ingredients": [
+      "nasi putih",
+      "kentang",
+      "labu kuning",
+      "ikan nila",
+      "telur puyuh",
+      "kacang merah",
+      "tomat",
+      "bawang daun",
+      "bawang merah, bawang putih",
+      "kaldu ayam",
+      "Garam, gula, merica",
+      "pepaya"
+    ],
+    "allergens": [
+      "ikan",
+      "telur"
+    ]
+  },
+  {
+    "title": "Tim Ikan Menado",
+    "slug": "tim-ikan-menado",
+    "min_age": 12,
+    "max_age": 23,
+    "budget": "ekonomis",
+    "ingredients": [
+      "jagung muda pipil",
+      "labu kuning",
+      "ikan",
+      "telur ayam",
+      "daun kangkung",
+      "tomat",
+      "pisang ambon",
+      "minyak kelapa",
+      "kaldu ayam"
+    ],
+    "allergens": [
+      "ikan",
+      "telur"
+    ]
+  },
+  {
+    "title": "Bola-bola Nasi Rabuk Ikan",
+    "slug": "bola-bola-nasi-rabuk-ikan",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "ekonomis",
+    "ingredients": [
+      "beras",
+      "minyak sayur",
+      "buncis",
+      "wortel",
+      "jagung pipil, kasar",
+      "tepung terigu",
+      "telur ayam",
+      "rabuk ikan",
+      "bawang bombay",
+      "bawang putih, bawang merah",
+      "Daun bawang, lada, garam, kaldu jamur",
+      "telur ayam, tepung roti",
+      "buah naga"
+    ],
+    "allergens": [
+      "gandum",
+      "telur"
+    ]
+  },
+  {
+    "title": "Ikan Bakar Balita",
+    "slug": "ikan-bakar-balita",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "ekonomis",
+    "ingredients": [
+      "ikan air tawar",
+      "jeruk nipis",
+      "bawang putih, bawang merah, ketumbar, jahe, kunyit",
+      "Garam"
+    ],
+    "allergens": [
+      "ikan"
+    ]
+  },
+  {
+    "title": "Nasi Ayam Katsu, Tumis Sayuran + Melon",
+    "slug": "nasi-ayam-katsu-tumis-sayur-melon",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "sedang",
+    "ingredients": [
+      "nasi putih",
+      "ayam fillet",
+      "tepung terigu",
+      "tepung jagung",
+      "tepung roti",
+      "telur ayam",
+      "wortel",
+      "buncis",
+      "jagung pipil kuning",
+      "bawang bombay",
+      "bawang putih",
+      "Garam, gula, merica, air",
+      "melon"
+    ],
+    "allergens": [
+      "gandum",
+      "telur"
+    ]
+  },
+  {
+    "title": "Nasi Bakar Ayam Santan",
+    "slug": "nasi-bakar-ayam-santan",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "premium",
+    "ingredients": [
+      "beras putih",
+      "minyak",
+      "margarin",
+      "bawang putih, bawang merah",
+      "fillet dada ayam",
+      "tahu",
+      "udang",
+      "daun bayam",
+      "wortel",
+      "santan kental",
+      "bawang merah, bawang putih, ketumbar, kemiri, jinten, jahe, daun jeruk, salam, sereh, pandan, garam",
+      "pepaya"
+    ],
+    "allergens": [
+      "kedelai",
+      "udang/krustasea"
+    ]
+  },
+  {
+    "title": "Nasi Bakar Ikan Tongkol + Pepaya",
+    "slug": "nasi-bakar-ikan-tongkol-pepaya",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "ekonomis",
+    "ingredients": [
+      "nasi putih",
+      "ikan tongkol",
+      "bayam",
+      "tahu",
+      "santan",
+      "Jahe, lengkuas, serai, daun salam, kemangi, garam, gula",
+      "bawang merah, bawang putih, kemiri",
+      "Daun pisang, minyak untuk menumis",
+      "Pepaya"
+    ],
+    "allergens": [
+      "ikan",
+      "kedelai"
+    ]
+  },
+  {
+    "title": "Nasi Masak Ayam Kecap Sayur",
+    "slug": "nasi-masak-ayam-kecap-sayur",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "sedang",
+    "ingredients": [
+      "nasi putih",
+      "dada ayam fillet",
+      "telur puyuh",
+      "tahu putih",
+      "pakcoy",
+      "kecap manis",
+      "air",
+      "minyak",
+      "bawang putih, bawang bombay, daun bawang",
+      "Garam, gula, merica",
+      "jeruk"
+    ],
+    "allergens": [
+      "kedelai",
+      "telur"
+    ]
+  },
+  {
+    "title": "Nasi Sup Tabas Udang Sayur",
+    "slug": "nasi-sup-tabas-udang-sayur",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "premium",
+    "ingredients": [
+      "nasi putih",
+      "ikan tenggiri",
+      "putih telur",
+      "tepung tapioka",
+      "tahu",
+      "daun bawang",
+      "bawang",
+      "saos tiram, kecap ikan",
+      "minyak wijen",
+      "garam, merica",
+      "udang",
+      "air kaldu udang",
+      "pokcoy",
+      "soun",
+      "wortel",
+      "seledri",
+      "minyak untuk menumis",
+      "bawang merah, bawang putih, jahe",
+      "semangka"
+    ],
+    "allergens": [
+      "ikan",
+      "kedelai",
+      "moluska",
+      "telur",
+      "udang/krustasea",
+      "wijen"
+    ]
+  },
+  {
+    "title": "Omelet Mie Ceria",
+    "slug": "omelet-mie-ceria",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "sedang",
+    "ingredients": [
+      "daging ayam giling",
+      "telur ayam",
+      "sawi hijau",
+      "tauge",
+      "daun bawang",
+      "kecap asin",
+      "merica",
+      "wortel",
+      "minyak",
+      "mie kering"
+    ],
+    "allergens": [
+      "gandum",
+      "kedelai",
+      "telur"
+    ]
+  },
+  {
+    "title": "Pepes Tahu",
+    "slug": "pepes-tahu",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "sedang",
+    "ingredients": [
+      "tahu putih",
+      "wortel",
+      "bawang putih, bawang merah",
+      "daging ayam",
+      "telur ayam",
+      "kerupuk aci",
+      "daun bawang",
+      "margarin",
+      "tepung tapioka",
+      "Daun pisang"
+    ],
+    "allergens": [
+      "kedelai",
+      "telur"
+    ]
+  },
+  {
+    "title": "Roti Goreng isi Ragout Ayam Sayuran",
+    "slug": "roti-goreng-isi-ragout-ayam-sayuran",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "sedang",
+    "ingredients": [
+      "susu cair",
+      "roti tawar",
+      "bawang bombay",
+      "gula pasir, garam",
+      "margarin",
+      "daging ayam",
+      "wortel",
+      "buncis",
+      "tepung terigu",
+      "telur ayam",
+      "seledri, tepung panir"
+    ],
+    "allergens": [
+      "gandum",
+      "susu",
+      "telur"
+    ]
+  },
+  {
+    "title": "Stick Ikan dan Sayur Renyah",
+    "slug": "stick-ikan-sayur-renyah",
+    "min_age": 24,
+    "max_age": 59,
+    "budget": "ekonomis",
+    "ingredients": [
+      "fillet ikan",
+      "wortel",
+      "kangkung",
+      "telur ayam",
+      "tepung bumbu serbaguna",
+      "Air es, minyak untuk menggoreng"
+    ],
+    "allergens": [
+      "gandum",
+      "ikan",
+      "telur"
+    ]
+  }
+]

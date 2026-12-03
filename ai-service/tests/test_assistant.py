@@ -222,3 +222,13 @@ def test_sources_deduped_and_markdown_stripped():
     out, _ = postcheck({"answer": "Mulai **6 bulan**.", "actions": ["**Tetap** ASI"], "sources": ["A", "A"],
                         "refer_to_professional": False}, ["A"], "normal")
     assert out["sources"] == ["A"] and out["answer"] == "Mulai 6 bulan." and out["actions"] == ["Tetap ASI"]
+
+
+def test_recipe_catalog_matches_ingredient_and_filters_allergy():
+    from assistant.recipes import build_recipe_chunk, match_recipes
+    kentang_hits = match_recipes("saya ada bahan kentang menu apa yang cocok", {"age_months": 24})
+    assert any("kentang" in (r["title"] + " " + " ".join(r["ingredients"])).lower() for r in kentang_hits)
+    no_egg = match_recipes("saya ada bahan kentang", {"age_months": 24, "allergies": ["telur"]})
+    assert all("telur" not in " ".join(r.get("allergens", []) + r["ingredients"]).lower() for r in no_egg)
+    chunk = build_recipe_chunk("saya ada bahan kentang menu apa yang cocok", {"age_months": 24})
+    assert chunk is not None and "Katalog Resep Nutriva" == chunk.title

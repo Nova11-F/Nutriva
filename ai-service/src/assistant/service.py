@@ -13,6 +13,7 @@ from .config import ROOT, LLMConfig
 from .knowledge import retrieve
 from .prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_message
 from .providers import LLMError, complete
+from .recipes import build_recipe_chunk, has_specific_ingredient
 from .safety import DOSAGE_TEMPLATE, EMERGENCY_TEMPLATE, postcheck, precheck, violations
 
 sys.path.insert(0, str(ROOT / "src"))
@@ -160,11 +161,13 @@ def ask(question: str, child_profile: dict | None = None, growth_input: dict | N
         growth = predict(growth_input)
 
     # pertanyaan lanjutan pendek ("kalau 9 bulan?") butuh konteks pertanyaan user sebelumnya;
-    # pertanyaan menu/usia anak diperkaya rentang usia agar RAG memilih panduan usia yang pas
+    # pertanyaan menu/usia umum diperkaya rentang usia; jika menyebut bahan spesifik, fokus ke bahan tsb
     query = f"{question} {prev_user[:300]}" if prev_user and len(question.split()) < 8 else question
     age_months = (child_profile or {}).get("age_months")
     if age_months is not None and re.search(r"\b(menu|mp-?asi|makan|porsi|jadwal|usia|umur)\b", query.lower()):
-        if age_months < 6:
+        if has_specific_ingredient(question):
+            age_hint = "balita" if age_months >= 24 else "mpasi"
+        elif age_months < 6:
             age_hint = "0-6 bulan asi eksklusif"
         elif age_months <= 8:
             age_hint = "6-8 bulan menu mpasi"
@@ -176,6 +179,11 @@ def ask(question: str, child_profile: dict | None = None, growth_input: dict | N
             age_hint = "24-59 bulan menu balita makanan keluarga"
         query = f"{query} {age_hint}"
     hits = retrieve(query, k=cfg.top_k)
+    # Jika menanyakan resep/menu/bahan, sisipkan resep nyata Nutriva yang paling sesuai usia, bahan, & alergi
+    if route == "normal":
+        recipe_chunk = build_recipe_chunk(question, child_profile, limit=4)
+        if recipe_chunk is not None:
+            hits = (hits[: max(1, cfg.top_k - 1)] + [(recipe_chunk, 0.99)])
     meta["retrieved"] = [{"label": c.cite(), "doc_id": c.doc_id, "score": round(s, 3), "status": c.status}
                          for c, s in hits]
     allowed = list(dict.fromkeys(c.cite() for c, _ in hits))
