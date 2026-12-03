@@ -159,8 +159,22 @@ def ask(question: str, child_profile: dict | None = None, growth_input: dict | N
         from inference import predict  # model Sprint 2 (WHO engine + Random Forest)
         growth = predict(growth_input)
 
-    # pertanyaan lanjutan pendek ("kalau 9 bulan?") butuh konteks pertanyaan user sebelumnya untuk retrieval
+    # pertanyaan lanjutan pendek ("kalau 9 bulan?") butuh konteks pertanyaan user sebelumnya;
+    # pertanyaan menu/usia anak diperkaya rentang usia agar RAG memilih panduan usia yang pas
     query = f"{question} {prev_user[:300]}" if prev_user and len(question.split()) < 8 else question
+    age_months = (child_profile or {}).get("age_months")
+    if age_months is not None and re.search(r"\b(menu|mp-?asi|makan|porsi|jadwal|usia|umur)\b", query.lower()):
+        if age_months < 6:
+            age_hint = "0-6 bulan asi eksklusif"
+        elif age_months <= 8:
+            age_hint = "6-8 bulan menu mpasi"
+        elif age_months <= 11:
+            age_hint = "9-11 bulan menu mpasi"
+        elif age_months <= 23:
+            age_hint = "12-23 bulan menu mpasi"
+        else:
+            age_hint = "24-59 bulan menu balita makanan keluarga"
+        query = f"{query} {age_hint}"
     hits = retrieve(query, k=cfg.top_k)
     meta["retrieved"] = [{"label": c.cite(), "doc_id": c.doc_id, "score": round(s, 3), "status": c.status}
                          for c, s in hits]
