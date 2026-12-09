@@ -21,6 +21,7 @@ export default function Header({
     const {
       childList,
       loading: childLoading,
+      error: childError,
     } = useChild();
 
   return (
@@ -45,7 +46,7 @@ export default function Header({
         <NotificationItems />
       </div>
     </div>
-            {!childLoading && childList.length === 0 && (
+            {!childLoading && !childError && childList.length === 0 && (
         <div className="w-fit inline-flex items-center gap-1 md:gap-2 bg-yellow-50 text-warning border border-warning px-2 py-1 rounded-md text-[10px] md:text-xs font-semibold tracking-wide">
           <span className="w-1.5 h-1.5 rounded-full bg-warning"></span>
           Belum mendaftarkan Profil Anak

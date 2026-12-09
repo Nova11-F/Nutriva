@@ -6,85 +6,24 @@ import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
 import RecipeCard from "../../components/ui/RecipeCard";
 import Spinner from "../../components/ui/Spinner";
+import ChildLoadError from "../../components/ui/ChildLoadError";
 import { recipeService } from "../../services/recipeService";
+import { useChild } from "../../hooks/useChild";
+import { recipeSuitability, suitableRecipes } from "../../utils/recipeSafety";
 import { getRecipeImage, handleRecipeImgError } from "../../utils/recipeImages";
 import Reveal from "../../components/Reveal";
-
-const defaultRecipeFallback = {
-  id: "1",
-  title: "Nasi Gurih Semur Ayam Kampung & Telur Puyuh",
-  desc: "Menu padat kalori dan kaya zat besi hewani ganda (daging ayam kampung & telur puyuh) untuk mendukung percepatan laju tumbuh kembang linear serta proteksi primer pencegahan stunting pada balita usia 12-24 bulan.",
-  image: getRecipeImage("nasi-masak-ayam-kecap-sayur"),
-  tags: [
-    "Cegah Stunting",
-    "Prohe Ganda",
-    "12-24 Bulan",
-    "Nasi Lembek / Tim Kasar",
-    "Bebas MSG",
-  ],
-  rating: 4.9,
-  reviews: 142,
-  validator: "Divalidasi Konselor MPASI Nutriva & Kemenkes RI",
-  kcal: "285 kkal / porsi",
-  info: [
-    { label: "Persiapan", value: "10 Menit" },
-    { label: "Memasak", value: "25 Menit" },
-    { label: "Porsi Anak", value: "3x Makan" },
-    { label: "Kesulitan", value: "Mudah" },
-    { label: "Biaya / Menu", value: "~Rp 22.000" },
-  ],
-  ingredients: [
-    { name: "Nasi putih lembek", qty: "4 sdm makan" },
-    { name: "Daging ayam kampung, cincang halus", qty: "30 gram" },
-    { name: "Telur puyuh rebus", qty: "2 butir" },
-    { name: "Wortel, parut", qty: "1 sdm" },
-    { name: "Bawang putih", qty: "1 siung" },
-    { name: "Kaldu ceker ayam", qty: "150 ml" },
-    { name: "Minyak atau santan", qty: "1 sdt" },
-  ],
-  steps: [
-    {
-      title: "Buat kaldu",
-      time: "10 menit",
-      text: "Rebus ceker ayam hingga kaldu keluar, lalu saring. Sisihkan kaldunya.",
-    },
-    {
-      title: "Tumis bumbu",
-      time: "5 menit",
-      text: "Tumis bawang putih hingga harum, masukkan ayam cincang dan masak sampai berubah warna.",
-    },
-    {
-      title: "Masak sayur",
-      time: "5 menit",
-      text: "Tambahkan wortel parut dan kaldu, masak hingga ayam empuk.",
-    },
-    {
-      title: "Masukkan nasi",
-      time: "3 menit",
-      text: "Masukkan nasi, aduk hingga tekstur lembek dan pas untuk anak.",
-    },
-    {
-      title: "Sajikan",
-      time: "2 menit",
-      text: "Tambahkan telur puyuh, masak sebentar, lalu sajikan selagi hangat.",
-    },
-  ],
-  tips: [
-    "Simpan di kulkas maksimal 24 jam dalam wadah tertutup kedap udara.",
-    "Panaskan ulang sampai benar-benar panas, lalu dinginkan sebelum disuapkan ke anak.",
-    "Perkenalkan telur puyuh sedikit demi sedikit jika anak belum pernah mencobanya.",
-  ],
-};
 
 export default function RecipeDetailPage() {
   const navigate = useNavigate();
   const { recipeId } = useParams();
+  const { child, loading: childLoading, error: childError, retry } = useChild();
 
-  const [recipeData, setRecipeData] = useState(defaultRecipeFallback);
+  const [recipeData, setRecipeData] = useState(null);
+  const [rawRecipe, setRawRecipe] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(false);
   const [checked, setChecked] = useState([]);
-  const [others, setOthers] = useState([]);
+  const [otherRecipes, setOtherRecipes] = useState([]);
   const [savedIds, setSavedIds] = useState([]);
 
   useEffect(() => {
@@ -93,8 +32,8 @@ export default function RecipeDetailPage() {
       setLoading(true);
       try {
         const targetId =
-          recipeId && recipeId !== "recipeId" ? recipeId : "bubur-ayam-wortel";
-        const res = await recipeService.getRecipeDetail(targetId);
+          recipeId && recipeId !== "recipeId" ? recipeId : null;
+        const res = targetId ? await recipeService.getRecipeDetail(targetId) : null;
 
         if (!ignore && res) {
           // Parse ingredients
@@ -109,7 +48,7 @@ export default function RecipeDetailPage() {
                   qty: parts[1]?.trim() || "Secukupnya",
                 };
               })
-            : defaultRecipeFallback.ingredients;
+            : [];
 
           // Parse instructions
           const stepList = Array.isArray(res.instructions)
@@ -121,8 +60,9 @@ export default function RecipeDetailPage() {
                     ? ins
                     : ins.text || ins.description || "",
               }))
-            : defaultRecipeFallback.steps;
+            : [];
 
+          setRawRecipe(res);
           setRecipeData({
             id: res.id,
             title: res.title,
@@ -165,28 +105,17 @@ export default function RecipeDetailPage() {
             ],
             ingredients: ingList,
             steps: stepList,
-            tips: defaultRecipeFallback.tips,
+            tips: ["Periksa seluruh bahan dan label kemasan terhadap alergi anak sebelum menyajikan."],
           });
+        } else if (!ignore) {
+          setRawRecipe(null);
+          setRecipeData(null);
         }
 
         // Ambil resep lainnya
         const all = await recipeService.getAllRecipes();
         if (!ignore && all && all.length > 0) {
-          const otherItems = all
-            .filter((item) => item.id !== res?.id)
-            .slice(0, 4)
-            .map((item) => ({
-              id: item.id,
-              slug: item.slug,
-              image: getRecipeImage(item),
-              category: `${item.portion_size || "Porsi MPASI"}`,
-              title: item.title,
-              desc: `Untuk balita ${item.min_age_months}-${item.max_age_months} bulan.`,
-              kcal: `${item.main_nutrients?.calories ?? "–"} kkal`,
-              protein: `${item.main_nutrients?.protein_g ?? "–"}g Protein`,
-              time: "20 Menit",
-            }));
-          setOthers(otherItems);
+          setOtherRecipes(all);
         }
       } catch (err) {
         console.error("Gagal load recipe detail:", err);
@@ -201,6 +130,18 @@ export default function RecipeDetailPage() {
     };
   }, [recipeId]);
 
+  const others = useMemo(() => (child ? suitableRecipes(otherRecipes, child) : otherRecipes)
+    .filter((item) => item.id !== rawRecipe?.id)
+    .slice(0, 4)
+    .map((item) => ({
+      id: item.id, slug: item.slug, image: getRecipeImage(item),
+      category: `${item.portion_size || "Porsi MPASI"}`, title: item.title,
+      desc: `Untuk balita ${item.min_age_months}-${item.max_age_months} bulan.`,
+      kcal: `${item.main_nutrients?.calories ?? "–"} kkal`,
+      protein: `${item.main_nutrients?.protein_g ?? "–"}g Protein`, time: "20 Menit",
+    })), [otherRecipes, child, rawRecipe?.id]);
+  const suitability = child && rawRecipe ? recipeSuitability(rawRecipe, child) : null;
+
   const toggleIngredient = (name) =>
     setChecked((prev) =>
       prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name],
@@ -212,18 +153,22 @@ export default function RecipeDetailPage() {
     );
 
   const checkedCount = useMemo(() => {
-    return recipeData.ingredients.filter((ing) => checked.includes(ing.name))
+    return (recipeData?.ingredients || []).filter((ing) => checked.includes(ing.name))
       .length;
-  }, [recipeData.ingredients, checked]);
+  }, [recipeData, checked]);
 
-  if (loading) {
+  if (loading || childLoading) {
     return <Spinner size="lg" center label="Memuat detail resep..." />;
   }
+  if (childError) return <ChildLoadError retry={retry} />;
+  if (!recipeData) return <Card className="m-4 p-6 text-center">Resep tidak ditemukan. <button type="button" onClick={() => navigate("/nutrition/recipes")} className="underline">Kembali ke katalog</button></Card>;
 
   return (
     <>
       <Header variant="nutrisi" />
       <div className="flex flex-col gap-6 px-4">
+        {suitability && !suitability.suitable && <Card variant="warning" className="text-sm">Resep katalog ini belum dapat direkomendasikan untuk anak ini berdasarkan usia, alergi, atau kelengkapan bahan. Periksa bahan dan konsultasikan bila perlu.</Card>}
+        {!child && <Card className="text-sm">Resep katalog umum belum diperiksa terhadap usia dan alergi anak.</Card>}
         <Button
           onClick={() => navigate("/nutrition/recipes")}
           size="none"
@@ -450,13 +395,13 @@ export default function RecipeDetailPage() {
           </div>
         </div>
 
-        {/* Rekomendasi Menu Lainnya */}
+        {/* Resep lain dari katalog; disaring jika ada profil anak. */}
         {others.length > 0 && (
           <section className="flex flex-col gap-3">
             <Reveal variant="slide-up">
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-bold text-text">
-                  Rekomendasi Menu Lainnya
+                  {child ? "Resep Lain untuk Anak Ini" : "Katalog Resep Umum"}
                 </h2>
                 <Button
                   variant="noborder"

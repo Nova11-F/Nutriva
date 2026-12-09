@@ -5,35 +5,26 @@ import Form from "../../components/ui/Form";
 import Input, { Select, Textarea } from "../../components/ui/Input";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
+import ChildLoadError from "../../components/ui/ChildLoadError";
+import Spinner from "../../components/ui/Spinner";
 import { useChild } from "../../hooks/useChild";
 import { useToast } from "../../hooks/useToast";
 import { growthService } from "../../services/growthService";
 import Reveal from "../../components/Reveal";
+import { getAgeInMonths, todayISO } from "../../utils/formatDate";
 
 function getDiffMonths(birthDateStr, targetDateStr) {
-  if (!birthDateStr || !targetDateStr) return 0;
-  const b = new Date(birthDateStr);
-  const t = new Date(targetDateStr);
-  const diffTime = t - b;
-  const months = Math.max(
-    0,
-    Math.floor(diffTime / (1000 * 60 * 60 * 24 * 30.4375)),
-  );
-  return months;
+  return getAgeInMonths(birthDateStr, targetDateStr) ?? 0;
 }
 
 function getTodayLocalDate() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return todayISO();
 }
 
 export default function AddMeasurementPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { child, childList } = useChild();
+  const { child, childList, loading: childLoading, error: childError, retry } = useChild();
   const { showSuccess, showError } = useToast();
 
   const backTo = location.state?.from ?? "/growth";
@@ -100,7 +91,7 @@ export default function AddMeasurementPage() {
 
     try {
       setLoading(true);
-      await growthService.add({
+      const result = await growthService.add({
         childId: activeChildId,
         date: measurementDate,
         weight: Number(weight),
@@ -112,7 +103,8 @@ export default function AddMeasurementPage() {
         note: note ? note.trim() : undefined,
       });
 
-      showSuccess("Data pengukuran pertumbuhan berhasil disimpan!");
+      if (result.persistence === "local") showError("Pengukuran hanya tersimpan di perangkat ini dan belum tersinkron ke Supabase.");
+      else showSuccess("Data pengukuran pertumbuhan berhasil disimpan!");
       navigate("/growth");
     } catch (err) {
       console.error("Gagal menyimpan pengukuran:", err);
@@ -122,6 +114,8 @@ export default function AddMeasurementPage() {
     }
   };
 
+  if (childLoading) return <Spinner center label="Memuat data anak..." />;
+  if (childError) return <ChildLoadError retry={retry} />;
   return (
     <>
       <div className="mx-auto flex w-full flex-col gap-5 px-4 py-6">

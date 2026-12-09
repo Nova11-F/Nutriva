@@ -11,10 +11,14 @@ import {
 } from "lucide-react";
 import Header from "../../components/navigation/Header";
 import Card from "../../components/ui/Card";
+import ChildLoadError from "../../components/ui/ChildLoadError";
+import Spinner from "../../components/ui/Spinner";
 import Button from "../../components/ui/Button";
 import { recipeService } from "../../services/recipeService";
 import { useChild } from "../../hooks/useChild";
 import { getRecipeImage, handleRecipeImgError } from "../../utils/recipeImages";
+import { suitableRecipes } from "../../utils/recipeSafety";
+import { useCalendarDate } from "../../hooks/useCalendarDate";
 import Reveal from "../../components/Reveal";
 
 const ageFilters = ["Semua Usia", "6-8 Bulan", "9-11 Bulan", "12+ Bulan"];
@@ -24,93 +28,6 @@ const categoryFilters = [
   "Finger Food",
   "Sayur & Buah",
   "Camilan",
-];
-
-const fallbackRecipes = [
-  {
-    id: 1,
-    slug: "bubur-ayam-wortel",
-    image: getRecipeImage("bubur-ayam-wortel"),
-    age: "6-8 Bulan",
-    cat: "Protein Hewani",
-    category: "Protein & Sayur: Ayam + Wortel",
-    title: "Bubur Ayam Wortel",
-    desc: "Kaya protein hewani dan vitamin A untuk mendukung tumbuh kembang serta daya tahan tubuh balita.",
-    ingredients: ["Beras", "Daging Ayam", "Wortel", "Minyak Kelapa", "Kaldu"],
-    kcal: "180 kkal",
-    protein: "8g Protein",
-    time: "20 Menit",
-  },
-  {
-    id: 2,
-    slug: "salmon-chowder-jagung",
-    image: getRecipeImage("salmon-chowder-jagung"),
-    age: "9-11 Bulan",
-    cat: "Protein Hewani",
-    category: "Protein Hewani: Salmon + Jagung",
-    title: "Creamy Salmon Chowder Jagung Manis",
-    desc: "Sumber omega-3 untuk perkembangan otak dengan tekstur lembut yang mudah ditelan.",
-    ingredients: ["Ikan Salmon", "Jagung Manis", "Susu Balita", "Mentega"],
-    kcal: "205 kkal",
-    protein: "11g Protein",
-    time: "20 Menit",
-  },
-  {
-    id: 3,
-    slug: "bakso-daging-pisang",
-    image: getRecipeImage("bakso-daging-pisang"),
-    age: "12+ Bulan",
-    cat: "Finger Food",
-    category: "Finger Food: Daging + Pisang",
-    title: "Bakso Daging Pisang Santan",
-    desc: "Finger food kaya zat besi untuk melatih anak makan sendiri dan mencegah anemia.",
-    ingredients: ["Daging Sapi", "Pisang Kepok", "Santan", "Tepung Tapioka"],
-    kcal: "170 kkal",
-    protein: "8g Protein",
-    time: "25 Menit",
-  },
-  {
-    id: 4,
-    slug: "pudding-ubi-ungu",
-    image: getRecipeImage("pudding-ubi-ungu"),
-    age: "6-8 Bulan",
-    cat: "Sayur & Buah",
-    category: "Karbohidrat & Sayur: Ubi + Bayam",
-    title: "Pudding Ubi Ungu Bayam",
-    desc: "Camilan sehat berserat dengan vitamin dan mineral untuk menjaga pencernaan anak.",
-    ingredients: ["Ubi Ungu", "Bayam", "Santan", "Agar-agar"],
-    kcal: "160 kkal",
-    protein: "4g Protein",
-    time: "15 Menit",
-  },
-  {
-    id: 5,
-    slug: "bubur-saring-hati-ayam",
-    image: getRecipeImage("bubur-saring-hati-ayam"),
-    age: "9-11 Bulan",
-    cat: "Protein Hewani",
-    category: "Protein Hewani: Hati Ayam + Brokoli",
-    title: "Bubur Saring Hati Ayam Brokoli",
-    desc: "Hati ayam kaya zat besi, dipadukan brokoli untuk membantu penyerapan.",
-    ingredients: ["Beras", "Hati Ayam", "Brokoli", "Minyak Kelapa"],
-    kcal: "160 kkal",
-    protein: "7g Protein",
-    time: "25 Menit",
-  },
-  {
-    id: 6,
-    slug: "smoothie-alpukat-pisang",
-    image: getRecipeImage("smoothie-alpukat-pisang"),
-    age: "12+ Bulan",
-    cat: "Camilan",
-    category: "Camilan: Alpukat + Pisang",
-    title: "Smoothie Alpukat Pisang",
-    desc: "Lemak sehat untuk energi tambahan, cocok untuk camilan sore.",
-    ingredients: ["Alpukat", "Pisang", "Yoghurt Plain"],
-    kcal: "120 kkal",
-    protein: "2g Protein",
-    time: "10 Menit",
-  },
 ];
 
 const goldenRules = [
@@ -136,9 +53,10 @@ const PER_PAGE = 8;
 
 export default function RecipeListPage() {
   const navigate = useNavigate();
-  const { child } = useChild();
+  const { child, loading, error, retry } = useChild();
+  const today = useCalendarDate();
 
-  const [recipesList, setRecipesList] = useState(fallbackRecipes);
+  const [recipesList, setRecipesList] = useState([]);
   const [query, setQuery] = useState("");
   const [age, setAge] = useState("Semua Usia");
   const [cat, setCat] = useState("Semua");
@@ -198,18 +116,16 @@ export default function RecipeListPage() {
                 r.instructions?.[0]?.text ||
                 `Menu bergizi seimbang untuk balita usia ${r.min_age_months}-${r.max_age_months} bulan.`,
               ingredients: ingList,
+              min_age_months: r.min_age_months,
+              max_age_months: r.max_age_months,
+              allergen_tags: r.allergen_tags,
               kcal: `${r.main_nutrients?.calories ?? "–"} kkal`,
               protein: `${r.main_nutrients?.protein_g ?? "–"}g Protein`,
               time: "25 Menit",
             };
           });
 
-          // Gabungkan dengan fallback agar katalog selalu lengkap
-          const uniqueIds = new Set(mapped.map((m) => m.slug || m.title));
-          const restFallback = fallbackRecipes.filter(
-            (fb) => !uniqueIds.has(fb.slug || fb.title),
-          );
-          setRecipesList([...mapped, ...restFallback]);
+          setRecipesList(mapped);
         }
       } catch (err) {
         console.error("Gagal ambil resep:", err);
@@ -222,57 +138,24 @@ export default function RecipeListPage() {
   }, []);
 
   const featured = useMemo(() => {
-    const list =
-      recipesList && recipesList.length > 0 ? recipesList : fallbackRecipes;
+    const list = recipesList;
 
-    // Hitung kelompok usia balita jika data anak tersedia
-    let targetAgeGroup = null;
-    if (child?.birthDate || child?.birth_date) {
-      const bDate = child.birthDate || child.birth_date;
-      const birth = new Date(bDate);
-      const now = new Date();
-      let m =
-        (now.getFullYear() - birth.getFullYear()) * 12 +
-        (now.getMonth() - birth.getMonth());
-      if (now.getDate() < birth.getDate()) m -= 1;
-      const ageMonths = Math.max(0, m);
-
-      if (ageMonths >= 12) targetAgeGroup = "12+ Bulan";
-      else if (ageMonths >= 9) targetAgeGroup = "9-11 Bulan";
-      else if (ageMonths >= 6) targetAgeGroup = "6-8 Bulan";
-    }
-
-    // Filter resep yang cocok usia dan aman dari preferensi alergi anak
-    const childAllergies = (child?.allergies || child?.avoided_foods || []).map(
-      (a) => a.toLowerCase(),
-    );
-    const candidates = list.filter((r) => {
-      const matchAge = !targetAgeGroup || r.age === targetAgeGroup;
-      if (!matchAge) return false;
-      if (childAllergies.length > 0) {
-        const fullText =
-          `${r.title} ${(r.ingredients || []).join(" ")}`.toLowerCase();
-        if (childAllergies.some((al) => fullText.includes(al))) return false;
-      }
-      return true;
-    });
-
-    const activePool = candidates.length > 0 ? candidates : list;
+    const activePool = child ? suitableRecipes(list, child) : list;
+    if (activePool.length === 0) return null;
 
     // Rotasi Harian Deterministik: berganti otomatis setiap hari pukul 00:00 (Opsi B)
-    const today = new Date();
-    const startOfYear = new Date(today.getFullYear(), 0, 0);
-    const diff = today - startOfYear;
+    const date = new Date(`${today}T12:00:00`);
+    const startOfYear = new Date(date.getFullYear(), 0, 0);
+    const diff = date - startOfYear;
     const dayOfYear = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const daySeed = today.getFullYear() * 366 + dayOfYear;
-    const primary =
-      activePool[daySeed % activePool.length] || list[0] || fallbackRecipes[0];
+    const daySeed = date.getFullYear() * 366 + dayOfYear;
+    const primary = activePool[daySeed % activePool.length];
 
     return {
       id: primary.id,
       slug: primary.slug,
       image: primary.image,
-      badge: `Menu Pilihan Gizi Hari Ini • Cocok untuk ${child?.name || "Si Kecil"}`,
+      badge: child ? `Pilihan Menu Hari Ini untuk ${child.name}` : "Pilihan dari Katalog Umum",
       title: primary.title,
       desc: primary.desc,
       stage: `Tahapan: ${primary.age}`,
@@ -292,7 +175,7 @@ export default function RecipeListPage() {
         },
       ],
     };
-  }, [recipesList, child]);
+  }, [recipesList, child, today]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -337,6 +220,8 @@ export default function RecipeListPage() {
         : "bg-gray-100 text-gray-600 hover:bg-soft hover:text-primary"
     }`;
 
+  if (loading) return <Spinner center label="Memuat data anak..." />;
+  if (error) return <ChildLoadError retry={retry} />;
   return (
     <>
       <Header variant="nutrisi" />
@@ -407,7 +292,7 @@ export default function RecipeListPage() {
         </Reveal>
 
         {/* Featured Hero Recipe */}
-        <Reveal variant="slide-up">
+        {featured ? <Reveal variant="slide-up">
           <section className="relative overflow-hidden rounded-3xl bg-linear-to-br from-slate-900 via-emerald-950 to-slate-900 p-6 text-white shadow-xl md:p-8">
             <div className="grid items-center gap-8 lg:grid-cols-2">
               <div className="flex flex-col gap-4">
@@ -479,20 +364,24 @@ export default function RecipeListPage() {
               </div>
             </div>
           </section>
-        </Reveal>
+        </Reveal> : <Card className="py-8 text-center text-sm text-gray-600">
+          Belum ada resep yang dapat direkomendasikan untuk profil anak ini. Periksa usia dan informasi bahan serta alergennya.
+        </Card>}
 
         {/* Katalog Resep Terverifikasi */}
         <section className="flex flex-col gap-3">
           <Reveal variant="slide-up">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-text">
-                Katalog Resep Terverifikasi
+                Katalog Resep Umum
               </h2>
               <span className="text-xs text-gray-500">
                 {filtered.length} resep ditemukan
               </span>
             </div>
           </Reveal>
+
+          <p className="text-xs text-gray-500">Katalog umum tidak disaring menurut alergi anak. Periksa seluruh bahan sebelum menyajikan.</p>
 
           {shown.length === 0 ? (
             <Card className="py-10 text-center text-sm text-gray-500">

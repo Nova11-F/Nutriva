@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Form from "../ui/Form";
 import Input, { RadioGroup } from "../ui/Input";
+import { todayISO } from "../../utils/formatDate";
 
 const genderOptions = [
   { value: "female", label: "Perempuan" },
@@ -28,7 +29,7 @@ export default function ChildProfileForm({
     if (!values.name.trim()) newErrors.name = "Nama anak wajib diisi";
     if (!values.birthDate) {
       newErrors.birthDate = "Tanggal lahir wajib diisi";
-    } else if (new Date(values.birthDate) > new Date()) {
+    } else if (values.birthDate > todayISO()) {
       newErrors.birthDate = "Tanggal lahir tidak boleh di masa depan";
     }
     if (!values.gender) newErrors.gender = "Pilih jenis kelamin";
@@ -58,7 +59,7 @@ export default function ChildProfileForm({
         label="Tanggal Lahir"
         name="birthDate"
         type="date"
-        max={new Date().toISOString().split("T")[0]}
+        max={todayISO()}
         hint="Digunakan untuk menyesuaikan rekomendasi berdasarkan usia anak."
         value={values.birthDate}
         onChange={handleChange}

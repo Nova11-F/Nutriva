@@ -226,9 +226,70 @@ def test_sources_deduped_and_markdown_stripped():
 
 def test_recipe_catalog_matches_ingredient_and_filters_allergy():
     from assistant.recipes import build_recipe_chunk, match_recipes
-    kentang_hits = match_recipes("saya ada bahan kentang menu apa yang cocok", {"age_months": 24})
+    kentang_hits = match_recipes("saya ada bahan kentang menu apa yang cocok", {"age_months": 24, "allergies": []})
     assert any("kentang" in (r["title"] + " " + " ".join(r["ingredients"])).lower() for r in kentang_hits)
     no_egg = match_recipes("saya ada bahan kentang", {"age_months": 24, "allergies": ["telur"]})
     assert all("telur" not in " ".join(r.get("allergens", []) + r["ingredients"]).lower() for r in no_egg)
-    chunk = build_recipe_chunk("saya ada bahan kentang menu apa yang cocok", {"age_months": 24})
+    chunk = build_recipe_chunk("saya ada bahan kentang menu apa yang cocok", {"age_months": 24, "allergies": []})
     assert chunk is not None and "Katalog Resep Nutriva" == chunk.title
+
+
+def test_recipe_catalog_rejects_unknown_allergy_age_and_aliases():
+    from assistant.recipes import _has_allergy, match_recipes
+    assert match_recipes("menu", {"age_months": 24}) == []
+    assert match_recipes("menu", {"allergies": []}) == []
+    assert all(r["min_age"] <= 6 <= r["max_age"] for r in match_recipes("menu", {"age_months": 6, "allergies": []}))
+    for allergy in ["Telur", "egg", "Susu sapi", "Keju", "Udang", "Alpukat"]:
+        hits = match_recipes("menu", {"age_months": 12, "allergies": [allergy]})
+        assert all(r["min_age"] <= 12 <= r["max_age"] for r in hits)
+    assert _has_allergy({"title": "Bubur", "ingredients": ["telur puyuh"], "allergens": []}, ["egg"])
+    assert _has_allergy({"title": "Bubur", "ingredients": ["keju"], "allergens": []}, ["susu sapi"])
+    assert _has_allergy({"title": "Bubur", "ingredients": ["alpukat"], "allergens": []}, ["Alpukat"])
+
+
+def test_personal_recipe_answer_uses_only_filtered_catalog():
+    response = ask("Rekomendasi menu untuk anak", child_profile={"age_months": 12, "allergies": ["telur"]}, cfg=MOCK)
+    assert "recipe_catalog_only" in response["meta"]["guardrail_flags"]
+    assert response["meta"]["llm_called"] is False
+    assert "telur" not in response["answer"].lower()
+    unknown = ask("Rekomendasi menu untuk anak", child_profile={"age_months": 12}, cfg=MOCK)
+    assert "Belum ada resep" in unknown["answer"]
+
+
+@pytest.mark.parametrize("question", [
+    "Boleh anak alergi telur makan telur?",
+    "Contoh MPASI untuk bayi 4 bulan",
+    "Bikin masakan dari kentang untuk anak",
+    "Rekomendasi protein untuk anak alergi telur",
+])
+def test_personal_food_queries_cannot_bypass_catalog_filter(question):
+    profile = {"age_months": 4 if "4 bulan" in question else 12, "allergies": ["telur"]}
+    response = ask(question, child_profile=profile, cfg=MOCK)
+    assert response["meta"]["llm_called"] is False
+    assert "recipe_catalog_only" in response["meta"]["guardrail_flags"]
+    assert "telur" not in response["answer"].lower()
+    if profile["age_months"] == 4:
+        assert "Belum ada resep" in response["answer"]
+
+
+def test_mpasi_education_stays_in_assistant_flow():
+    from assistant.service import PERSONAL_RECIPE_QUERY
+    assert PERSONAL_RECIPE_QUERY.search("Kapan mulai MPASI?") is None
+
+
+def test_missing_allergy_is_unknown_in_http_schema():
+    from app.schemas import ChatRequest
+    request = ChatRequest(question="Rekomendasi menu", child_profile={"age_months": 12})
+    assert request.child_profile.model_dump(exclude_none=True).get("allergies") is None
+
+
+def test_llm_allergen_answer_is_replaced(monkeypatch):
+    unsafe = {"answer": "Berikan telur ayam untuk anak.", "actions": ["Sajikan telur"],
+              "sources": [], "refer_to_professional": False}
+    monkeypatch.setattr(providers.httpx, "post", lambda *a, **k: _Resp({
+        "choices": [{"message": {"content": json.dumps(unsafe)}}],
+    }))
+    cfg = LLMConfig(provider="openai_compatible", base_url="https://x/v1", api_key="k", model="m")
+    response = ask("Anak saya susah makan", child_profile={"age_months": 12, "allergies": ["egg"]}, cfg=cfg)
+    assert response["meta"]["guardrail_flags"][-1] == "allergen_in_answer"
+    assert "telur" not in response["answer"].lower()

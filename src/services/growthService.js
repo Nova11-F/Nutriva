@@ -55,6 +55,7 @@ function mapRow(row) {
     insightStatus: row.insight_status,
     insightMessage: row.insight_message,
     createdAt: row.created_at,
+    persistence: "database",
   };
   // Baris lama (rumus aproksimasi) atau baris awal dari trigger (tanpa z-score): hitung ulang untuk tampilan.
   const gender = row.children?.gender;
@@ -83,23 +84,11 @@ function mapRow(row) {
 
 async function insertRecord(payload) {
   let cleanPayload = { ...payload };
-  let res = await supabase.from("growth_records").insert([cleanPayload]).select("*, children(gender)").single();
-
-  // Jika relasi children(gender) atau kolom tertentu tidak ada, coba select() biasa
-  if (res.error && (/relationship|schema cache/i.test(res.error.message || "") || res.error.code === "PGRST200")) {
-    res = await supabase.from("growth_records").insert([cleanPayload]).select().single();
-  }
-
-  // Jika kolom head_circumference_cm belum ada di skema database, hapus dan simpan ulang
-  if (res.error && /head_circumference/i.test(res.error.message || "")) {
-    delete cleanPayload.head_circumference_cm;
-    res = await supabase.from("growth_records").insert([cleanPayload]).select().single();
-  }
+  let res = await supabase.from("growth_records").insert([cleanPayload]).select().single();
 
   // Migrasi 20261103 belum dijalankan -> kolom zscore_method belum ada; simpan tanpa kolom itu.
   if (res.error && /zscore_method/i.test(res.error.message || "")) {
     delete cleanPayload.zscore_method;
-    delete cleanPayload.head_circumference_cm;
     res = await supabase.from("growth_records").insert([cleanPayload]).select().single();
   }
 
@@ -107,6 +96,24 @@ async function insertRecord(payload) {
 }
 
 export const growthService = {
+  /** Lengkapi baris awal dari trigger; retry memperbarui baris yang sama. */
+  async saveInitial({ childId, date, weight, height, headCircumference, birthDate, gender }) {
+    const age = ageInMonthsAt(birthDate, date);
+    const r = assessMeasurement({ ageMonths: age, gender, weightKg: Number(weight), heightCm: Number(height) });
+    const { data: rows, error: readError } = await supabase.from("growth_records")
+      .select("id").eq("child_id", childId).order("created_at", { ascending: true }).limit(1);
+    if (readError) throw readError;
+    if (!rows?.length) throw new Error("Profil anak tersimpan, tetapi baris pengukuran awal belum dibuat oleh Supabase. Coba lagi setelah layanan pulih.");
+    const payload = {
+      measurement_date: date, age_in_months: age, weight_kg: Number(weight), height_cm: Number(height),
+      head_circumference_cm: headCircumference ? Number(headCircumference) : null,
+      z_score_waz: r.zWaz, z_score_haz: r.zHaz, z_score_whz: r.zWhz,
+      needs_attention: r.needsAttention, insight_status: r.insightStatus, insight_message: r.insightMessage,
+    };
+    const { data, error } = await supabase.from("growth_records").update(payload).eq("id", rows[0].id).select().single();
+    if (error) throw error;
+    return { ...mapRow(data), persistence: "database" };
+  },
   /** Semua riwayat pertumbuhan anak (urut tanggal naik). */
   async getByChild(childId) {
     if (!childId) return [];
@@ -119,7 +126,7 @@ export const growthService = {
         .order("measurement_date", { ascending: true });
 
       if (!error && data && data.length > 0) {
-        return data.map(mapRow).map((row) => {
+        const dbRows = data.map(mapRow).map((row) => {
           if (row.headCircumference == null) {
             const match = locals.find((l) => l.id === row.id || l.date === row.date);
             if (match?.headCircumference) {
@@ -128,6 +135,10 @@ export const growthService = {
           }
           return row;
         });
+        const ids = new Set(dbRows.map((row) => row.id));
+        const measurements = new Set(dbRows.map((row) => `${row.date}|${row.weight}|${row.height}`));
+        return [...dbRows, ...locals.filter((row) => !ids.has(row.id) && !measurements.has(`${row.date}|${row.weight}|${row.height}`))]
+          .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
       }
     } catch (err) {
       console.warn("Supabase query growth records error, falling back to local:", err.message);
@@ -160,7 +171,10 @@ export const growthService = {
             row.headCircumference = match.headCircumference;
           }
         }
-        return latestLocal && String(latestLocal.date) > String(row.date)
+        return latestLocal && (String(latestLocal.date) > String(row.date) ||
+          (String(latestLocal.date) === String(row.date) &&
+            (latestLocal.weight !== row.weight || latestLocal.height !== row.height) &&
+            String(latestLocal.createdAt || "") > String(row.createdAt || "")))
           ? latestLocal
           : row;
       }
@@ -180,6 +194,27 @@ export const growthService = {
     if (!date) throw new Error("Tanggal pengukuran wajib diisi");
     if (!weight) throw new Error("Berat badan wajib diisi");
     if (!height) throw new Error("Tinggi badan wajib diisi");
+
+    // Skema lama belum memiliki UNIQUE(child_id, measurement_date); cek sebelum INSERT
+    // agar retry setelah respons jaringan terputus tidak membuat baris kedua.
+    let existing = null;
+    let checkError;
+    try {
+      const checked = await supabase.from("growth_records")
+        .select("*").eq("child_id", childId).eq("measurement_date", date)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      existing = checked.data;
+      checkError = checked.error;
+    } catch (cause) {
+      checkError = cause;
+    }
+    if (!checkError && existing) {
+      if (Number(existing.weight_kg) === Number(weight) && Number(existing.height_cm) === Number(height) &&
+        (headCircumference == null || Number(existing.head_circumference_cm) === Number(headCircumference))) {
+        return { ...mapRow(existing), persistence: "database" };
+      }
+      throw new Error("Pengukuran pada tanggal ini sudah pernah dicatat.");
+    }
 
     const effectiveGender = gender || "Laki-laki";
     const age = birthDate ? ageInMonthsAt(birthDate, date) : Math.floor(Number(ageInMonths) || 0);
@@ -204,6 +239,7 @@ export const growthService = {
 
     let savedRow = null;
     try {
+      if (checkError) throw checkError;
       const { data, error } = await insertRecord(payload);
       if (!error && data) {
         savedRow = mapRow(data);
@@ -237,6 +273,7 @@ export const growthService = {
       insightStatus: r.insightStatus,
       insightMessage: r.insightMessage,
       createdAt: new Date().toISOString(),
+      persistence: savedRow ? "database" : "local",
     };
 
     try {
@@ -252,47 +289,50 @@ export const growthService = {
       }
       localStorage.setItem(LOCAL_GROWTH_KEY, JSON.stringify(list));
     } catch (e) {
-      console.warn("Gagal simpan ke localStorage:", e);
+      if (!savedRow) throw new Error("Pengukuran gagal disimpan ke Supabase dan perangkat ini.", { cause: e });
+      console.warn("Gagal membuat salinan lokal pengukuran:", e);
     }
 
-    return savedRow || localRecord;
+    return savedRow ? { ...savedRow, persistence: "database" } : { ...localRecord, persistence: "local" };
   },
 
   /** Menghapus satu pengukuran. */
   async remove(id) {
-    if (!id) return;
-    try {
-      await supabase.from("growth_records").delete().eq("id", id);
-    } catch (e) {
-      console.warn("Supabase remove error:", e.message);
+    if (!id) throw new Error("ID pengukuran tidak valid.");
+    const localOnly = String(id).startsWith("local-");
+    if (!localOnly) {
+      const { data, error } = await supabase.from("growth_records").delete().eq("id", id).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Pengukuran tidak ditemukan atau tidak dapat dihapus.");
     }
     try {
       const raw = localStorage.getItem(LOCAL_GROWTH_KEY);
       if (raw) {
         const list = JSON.parse(raw);
+        if (localOnly && !list.some((r) => r.id === id)) throw new Error("Pengukuran lokal tidak ditemukan.");
         localStorage.setItem(LOCAL_GROWTH_KEY, JSON.stringify(list.filter((r) => r.id !== id)));
+      } else if (localOnly) {
+        throw new Error("Pengukuran lokal tidak ditemukan.");
       }
-    } catch {
-      //
+    } catch (cause) {
+      throw new Error(localOnly ? "Pengukuran lokal gagal dihapus." : "Pengukuran di Supabase sudah dihapus, tetapi salinan lokal gagal dibersihkan.", { cause });
     }
   },
 
   /** Menghapus semua riwayat pengukuran anak. */
   async removeByChild(childId) {
-    if (!childId) return;
-    try {
-      await supabase.from("growth_records").delete().eq("child_id", childId);
-    } catch (e) {
-      console.warn("Supabase removeByChild error:", e.message);
-    }
+    if (!childId) throw new Error("ID anak tidak valid.");
+    const { data, error } = await supabase.from("growth_records").delete().eq("child_id", childId).select("id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("Riwayat pengukuran tidak ditemukan atau tidak dapat dihapus.");
     try {
       const raw = localStorage.getItem(LOCAL_GROWTH_KEY);
       if (raw) {
         const list = JSON.parse(raw);
         localStorage.setItem(LOCAL_GROWTH_KEY, JSON.stringify(list.filter((r) => r.childId !== childId)));
       }
-    } catch {
-      //
+    } catch (cause) {
+      throw new Error("Riwayat lokal gagal dibersihkan.", { cause });
     }
   },
 };

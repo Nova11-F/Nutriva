@@ -15,6 +15,7 @@ import Button from "../../components/ui/Button";
 import EmptyState from "../../components/ui/EmptyState";
 import NoChildState from "../../components/ui/NoChildState";
 import Spinner from "../../components/ui/Spinner";
+import ChildLoadError from "../../components/ui/ChildLoadError";
 import DailySummaryBar from "./components/DailySummaryBar";
 import FoodPortionPanel from "./components/FoodPortionPanel";
 import { useAuth } from "../../hooks/useAuth";
@@ -33,7 +34,7 @@ import Reveal from "../../components/Reveal";
 export default function FoodLogPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { child: activeChild, childList, selectChild, loading: childLoading } = useChild();
+  const { child: activeChild, childList, selectChild, loading: childLoading, error: childError, retry } = useChild();
   const { showSuccess, showError } = useToast();
 
   const currentChild = activeChild || childList[0] || null;
@@ -53,7 +54,8 @@ export default function FoodLogPage() {
 
   // Favorit & recent
   const [favoriteFoods, setFavoriteFoods] = useState([]);
-  const [recentFoods, setRecentFoods] = useState(() => recipeService.getRecentFoods());
+  const [recentRecord, setRecentRecord] = useState(() => ({ childId: currentChild?.id, list: recipeService.getRecentFoods(currentChild?.id) }));
+  const recentFoods = recentRecord.childId === currentChild?.id ? recentRecord.list : recipeService.getRecentFoods(currentChild?.id);
 
   // Pemilihan porsi / input manual
   const [selectedFood, setSelectedFood] = useState(null);
@@ -64,6 +66,8 @@ export default function FoodLogPage() {
   const [foodLogs, setFoodLogs] = useState([]);
   const [dailySummary, setDailySummary] = useState(null);
   const [loadingLogs, setLoadingLogs] = useState(false);
+  const visibleFoodLogs = foodLogs.filter((item) => item.child_id === currentChild?.id && item.log_date === logDate);
+  const visibleSummary = dailySummary?.child_id === currentChild?.id && dailySummary?.log_date === logDate ? dailySummary : null;
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedTerm(searchTerm), 250);
@@ -165,16 +169,17 @@ export default function FoodLogPage() {
     if (!currentChild?.id) return;
     setSavingLog(true);
     try {
-      await recipeService.logFoodPortion({
+      const result = await recipeService.logFoodPortion({
         ...payload,
         childId: currentChild.id,
         logDate,
       });
-      setRecentFoods(recipeService.getRecentFoods());
+      setRecentRecord({ childId: currentChild.id, list: recipeService.getRecentFoods(currentChild.id) });
       setSelectedFood(null);
       setManualMode(false);
       await refreshDailyData();
-      showSuccess(`Berhasil mencatat "${payload.foodName}" untuk ${childName}`);
+      if (result.persistence === "local") showError("Catatan hanya tersimpan di perangkat ini dan belum tersinkron ke Supabase.");
+      else showSuccess(`Berhasil mencatat "${payload.foodName}" untuk ${childName}`);
     } catch (err) {
       showError(err?.message || "Gagal menyimpan catatan makanan.");
     } finally {
@@ -183,14 +188,19 @@ export default function FoodLogPage() {
   };
 
   const handleDeleteLog = async (logId) => {
-    await recipeService.deleteFoodLog(logId);
-    await refreshDailyData();
-    showSuccess("Catatan makanan dihapus.");
+    try {
+      await recipeService.deleteFoodLog(logId);
+      await refreshDailyData();
+      showSuccess("Catatan makanan dihapus.");
+    } catch (err) {
+      showError(err.message || "Gagal menghapus catatan makanan.");
+    }
   };
 
   if (childLoading) {
     return <Spinner size="lg" center label="Memuat data anak..." />;
   }
+  if (childError) return <ChildLoadError retry={retry} />;
 
   if (!currentChild) {
     return (
@@ -233,7 +243,11 @@ export default function FoodLogPage() {
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => selectChild(c.id)}
+                    onClick={() => {
+                      setSelectedFood(null);
+                      setManualMode(false);
+                      selectChild(c.id);
+                    }}
                     className={`rounded-md px-3 py-1 cursor-pointer transition ${
                       c.id === currentChild.id
                         ? "bg-surface text-text shadow-2xs font-semibold"
@@ -263,7 +277,7 @@ export default function FoodLogPage() {
         <DailySummaryBar
           childName={childName}
           ageMonths={ageMonths}
-          summary={dailySummary}
+          summary={visibleSummary}
           dateLabel={dateLabel}
         />
         </Reveal>
@@ -512,13 +526,13 @@ export default function FoodLogPage() {
 
           {loadingLogs ? (
             <Spinner size="sm" center label="Memuat riwayat log..." />
-          ) : foodLogs.length === 0 ? (
+          ) : visibleFoodLogs.length === 0 ? (
             <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/50 py-8 text-center text-sm text-gray-500">
               Belum ada makanan yang dicatat untuk tanggal {dateLabel}. Pilih bahan di atas untuk mulai mencatat!
             </div>
           ) : (
             <ul className="grid gap-3 md:grid-cols-2">
-              {foodLogs.map((item) => {
+              {visibleFoodLogs.map((item) => {
                 const n = item.calculated_nutrition || {};
                 return (
                   <li
@@ -537,6 +551,7 @@ export default function FoodLogPage() {
                       <p className="mt-1 truncate text-sm font-bold text-text">
                         {item.displayName}
                       </p>
+                      {item.persistence === "local" && <p className="text-xs text-warning">Hanya di perangkat ini</p>}
                       <p className="mt-1 text-xs text-gray-600">
                         <strong className="text-primary">{n.calories} kkal</strong> · Protein{" "}
                         {n.protein_g}g · Lemak {n.fat_g}g · Karbo {n.carbs_g}g · Fe {n.iron_mg}mg

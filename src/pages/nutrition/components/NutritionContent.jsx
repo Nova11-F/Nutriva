@@ -16,18 +16,13 @@ import {
 import { useChild } from "../../../hooks/useChild";
 import { recipeService } from "../../../services/recipeService";
 import { growthService } from "../../../services/growthService";
-import { todayISO } from "../../../utils/formatDate";
+import { getAgeInMonths } from "../../../utils/formatDate";
+import { useCalendarDate } from "../../../hooks/useCalendarDate";
+import { childAllergies, suitableRecipes } from "../../../utils/recipeSafety";
+import { activeMealPlan, mealChecklistKey } from "../../../utils/mealSchedule";
 import { getRecipeImage, handleRecipeImgError } from "../../../utils/recipeImages";
 import DailySummaryBar from "./DailySummaryBar";
 import Reveal from "../../../components/Reveal";
-
-function getDiffMonths(birthDateStr, targetDateStr = new Date()) {
-  if (!birthDateStr) return 0;
-  const b = new Date(birthDateStr);
-  const t = new Date(targetDateStr);
-  const diffTime = t - b;
-  return Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24 * 30.4375)));
-}
 
 function positiveWeight(value) {
   const weight = Number(value);
@@ -74,70 +69,28 @@ function getScheduleForChild(ageMonths) {
   ];
 }
 
-const fallbackInspirations = [
-  {
-    id: 1,
-    slug: "bubur-ayam-wortel",
-    image: getRecipeImage("bubur-ayam-wortel"),
-    category: "Protein & Sayur: Ayam + Wortel",
-    title: "Bubur Ayam Wortel",
-    desc: "Kaya protein hewani dan vitamin A untuk mendukung tumbuh kembang serta daya tahan tubuh balita usia 6-12 bulan.",
-    kcal: "180 kkal",
-    protein: "8g Protein",
-    time: "20 Menit",
-  },
-  {
-    id: 2,
-    slug: "salmon-chowder-jagung",
-    image: getRecipeImage("salmon-chowder-jagung"),
-    category: "Protein Hewani: Salmon + Jagung",
-    title: "Creamy Salmon Chowder Jagung Manis",
-    desc: "Sumber omega-3 untuk perkembangan otak, dengan tekstur lembut yang mudah ditelan.",
-    kcal: "205 kkal",
-    protein: "11g Protein",
-    time: "20 Menit",
-  },
-  {
-    id: 3,
-    slug: "bakso-daging-pisang",
-    image: getRecipeImage("bakso-daging-pisang"),
-    category: "Finger Food: Daging + Pisang",
-    title: "Bakso Daging Pisang Santan",
-    desc: "Finger food kaya zat besi untuk melatih anak makan sendiri dan mencegah anemia.",
-    kcal: "170 kkal",
-    protein: "8g Protein",
-    time: "25 Menit",
-  },
-  {
-    id: 4,
-    slug: "pudding-ubi-ungu",
-    image: getRecipeImage("pudding-ubi-ungu"),
-    category: "Karbohidrat & Sayur: Ubi + Bayam",
-    title: "Pudding Ubi Ungu Bayam",
-    desc: "Camilan sehat berserat dengan vitamin dan mineral untuk menjaga pencernaan anak.",
-    kcal: "160 kkal",
-    protein: "4g Protein",
-    time: "15 Menit",
-  },
-];
-
 export default function NutritionContent() {
   const navigate = useNavigate();
   const { child: activeChild, childList, selectChild } = useChild();
 
-  const [inspirations, setInspirations] = useState(fallbackInspirations);
+  const [inspirationState, setInspirationState] = useState({ key: null, items: [] });
   const [scheduleList, setScheduleList] = useState([]);
+  const [scheduleKey, setScheduleKey] = useState("");
+  const [scheduleSource, setScheduleSource] = useState("default");
   const [dailySummary, setDailySummary] = useState(null);
   const [latestWeights, setLatestWeights] = useState({});
 
   const currentChild = activeChild || childList[0] || null;
+  const profileKey = JSON.stringify({ id: currentChild?.id, birthDate: currentChild?.birthDate, allergies: childAllergies(currentChild) });
+  const inspirations = inspirationState.key === profileKey ? inspirationState.items : [];
   const childName = currentChild?.name ?? "Si Kecil";
 
-  const today = useMemo(() => todayISO(), []);
-  const storageKey = `nutriva_meal_done_${currentChild?.id || "default"}_${today}`;
+  const today = useCalendarDate();
+  const visibleSchedule = scheduleKey.startsWith(`nutriva_meal_done_${currentChild?.id}_${today}_`) ? scheduleList : [];
+  const visibleSummary = dailySummary?.child_id === currentChild?.id && dailySummary?.log_date === today ? dailySummary : null;
 
   const ageMonths = useMemo(() => {
-    return getDiffMonths(currentChild?.birthDate);
+    return getAgeInMonths(currentChild?.birthDate) ?? 0;
   }, [currentChild?.birthDate]);
 
   useEffect(() => {
@@ -154,16 +107,18 @@ export default function NutritionContent() {
   useEffect(() => {
     let ignore = false;
     async function loadSchedule() {
-      const baseSchedule = getScheduleForChild(ageMonths);
+      const baseSchedule = childAllergies(currentChild)?.length === 0 ? getScheduleForChild(ageMonths) : [];
       let activeSchedule = baseSchedule;
+      let planId = "default";
 
       if (currentChild?.id) {
         try {
           const savedPlans = await recipeService.getSavedMealPlans(currentChild.id);
-          if (savedPlans && savedPlans.length > 0) {
-            const latestPlan = savedPlans[0];
+          const latestPlan = activeMealPlan(savedPlans, today, new Date(`${today}T12:00:00`).getDay());
+          if (latestPlan) {
             const sessions = latestPlan.input_preferences?.sessions;
             if (Array.isArray(sessions) && sessions.length > 0) {
+              planId = latestPlan.id;
               activeSchedule = sessions.map((s, idx) => ({
                 time: s.time || "12:00",
                 tag: s.type || "Makan",
@@ -180,6 +135,7 @@ export default function NutritionContent() {
       }
 
       if (!ignore) {
+        const storageKey = mealChecklistKey(currentChild?.id || "default", today, planId);
         try {
           const savedDone = JSON.parse(localStorage.getItem(storageKey) || "{}");
           const mapped = activeSchedule.map((item, idx) => {
@@ -191,8 +147,12 @@ export default function NutritionContent() {
             };
           });
           setScheduleList(mapped);
+          setScheduleKey(storageKey);
+          setScheduleSource(planId === "default" ? "default" : String(planId).startsWith("local-") ? "local" : "custom");
         } catch {
           setScheduleList(activeSchedule);
+          setScheduleKey(storageKey);
+          setScheduleSource(planId === "default" ? "default" : String(planId).startsWith("local-") ? "local" : "custom");
         }
       }
     }
@@ -201,15 +161,16 @@ export default function NutritionContent() {
     return () => {
       ignore = true;
     };
-  }, [currentChild?.id, ageMonths, storageKey]);
+  }, [currentChild, ageMonths, today]);
 
   useEffect(() => {
     let ignore = false;
     async function loadInspirations() {
       try {
         const data = await recipeService.getAllRecipes({ ageMonths });
-        if (!ignore && data && data.length > 0) {
-          const mapped = data.slice(0, 4).map((r) => ({
+        if (!ignore) {
+          const safe = currentChild ? suitableRecipes(data || [], currentChild) : [];
+          const mapped = safe.slice(0, 4).map((r) => ({
             id: r.id,
             slug: r.slug,
             image: getRecipeImage(r),
@@ -220,7 +181,7 @@ export default function NutritionContent() {
             protein: `${r.main_nutrients?.protein_g ?? "–"}g Protein`,
             time: "25 Menit",
           }));
-          setInspirations(mapped);
+          setInspirationState({ key: profileKey, items: mapped });
         }
       } catch (err) {
         console.error("Gagal load inspirasi:", err);
@@ -230,7 +191,7 @@ export default function NutritionContent() {
     return () => {
       ignore = true;
     };
-  }, [ageMonths]);
+  }, [ageMonths, currentChild, profileKey]);
 
   useEffect(() => {
     let ignore = false;
@@ -251,7 +212,7 @@ export default function NutritionContent() {
         nextList.forEach((s, idx) => {
           doneMap[idx] = s.done;
         });
-        localStorage.setItem(storageKey, JSON.stringify(doneMap));
+        localStorage.setItem(scheduleKey, JSON.stringify(doneMap));
       } catch (err) {
         console.warn("Gagal simpan status makan lokal:", err);
       }
@@ -330,7 +291,7 @@ export default function NutritionContent() {
           <div className="grid gap-3 md:grid-cols-3">
             {childList.map((p, index) => {
               const active = p.id === currentChild?.id;
-              const pAge = getDiffMonths(p.birthDate);
+              const pAge = getAgeInMonths(p.birthDate) ?? 0;
               const initial = p.name ? p.name.slice(0, 2).toUpperCase() : "AN";
               const allergies = Array.isArray(p.allergies)
                 ? (p.allergies.length > 0 ? `Alergi: ${p.allergies.join(", ")}` : "Bebas Alergi")
@@ -419,7 +380,7 @@ export default function NutritionContent() {
         <DailySummaryBar
           childName={childName}
           ageMonths={ageMonths}
-          summary={dailySummary}
+          summary={visibleSummary}
           dateLabel="Hari Ini"
           actionLabel="Catat Makanan Hari Ini"
           onAction={() => navigate("/nutrition/log-food")}
@@ -435,7 +396,9 @@ export default function NutritionContent() {
                 Jadwal Asupan Nutrisi {childName} Hari Ini
               </h2>
               <p className="text-xs text-gray-500">
-                Centang menu yang sudah disantap untuk memastikan target gizi harian tercapai.
+                {scheduleSource === "default" ? "Contoh jadwal umum; periksa bahan sebelum menyajikan dan tandai menu yang sudah disantap." :
+                  scheduleSource === "local" ? "Jadwal buatan Anda, hanya tersimpan di perangkat ini. Bahan menu kustom belum diverifikasi." :
+                  "Jadwal buatan Anda. Bahan menu kustom belum diverifikasi."}
               </p>
             </div>
             <div className="flex gap-1 rounded-lg bg-gray-100 p-1 text-xs font-medium">
@@ -456,7 +419,8 @@ export default function NutritionContent() {
           </div>
 
           <ol className="grid gap-2 lg:grid-cols-2">
-            {scheduleList.map((s, idx) => (
+            {visibleSchedule.length === 0 && <p className="text-sm text-warning">Belum ada jadwal yang dapat diverifikasi untuk profil ini hari ini. Periksa resep dan bahan sebelum menyajikan makanan.</p>}
+            {visibleSchedule.map((s, idx) => (
               <li
                 key={s.time}
                 className={`flex items-start gap-2 rounded-xl border p-4 transition ${
@@ -533,6 +497,7 @@ export default function NutritionContent() {
           </Reveal>
 
           <div className="grid grid-cols-1 items-stretch gap-2 md:grid-cols-2 lg:grid-cols-4">
+            {inspirations.length === 0 && <p className="text-sm text-warning">Belum ada inspirasi resep yang sesuai usia dan dapat diperiksa terhadap alergi anak ini.</p>}
             {inspirations.map((m, index) => (
               <Reveal key={m.id || m.slug} variant="pop-up" delay={index * 0.1}>
               <Card

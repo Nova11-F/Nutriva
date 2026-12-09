@@ -4,10 +4,12 @@ import Card from "../../components/ui/Card";
 import Button from "../../components/ui/Button";
 import Input from "../../components/ui/Input";
 import Spinner from "../../components/ui/Spinner";
+import ChildLoadError from "../../components/ui/ChildLoadError";
 import Header from "../../components/navigation/Header";
 import { useAuth } from "../../hooks/useAuth";
 import { useChild } from "../../hooks/useChild";
 import { useToast } from "../../hooks/useToast";
+import { readNotificationPrefs, writeNotificationPrefs } from "../../utils/notificationPrefs";
 import {
   formatAge,
   formatMonthYear,
@@ -35,17 +37,17 @@ const preferenceItems = [
   {
     key: "meal",
     title: "Jadwal Makan & MPASI",
-    desc: "Alarm jam makan pagi, camilan, dan malam",
+    desc: "Preferensi pengingat jadwal makan",
   },
   {
     key: "weight",
     title: "Timbang Berat Badan Bulanan",
-    desc: "Pengingat update data kurva tiap tanggal 1",
+    desc: "Preferensi pengingat timbang bulanan",
   },
   {
     key: "tips",
     title: "Tips Nutrisi AI Harian",
-    desc: "Rekomendasi menu berdasarkan kebutuhan mikro gizi",
+    desc: "Preferensi tips nutrisi harian",
   },
 ];
 
@@ -59,16 +61,25 @@ export default function ProfilePage() {
     child,
     childList,
     loading: childLoading,
+    error: childError,
+    retry: retryChildren,
     selectChild,
     clearChild,
   } = useChild();
   const { showToast } = useToast();
 
-  const [prefs, setPrefs] = useState({ meal: true, weight: true, tips: false });
+  const [prefRecord, setPrefRecord] = useState(() => ({ userId: user?.id, prefs: readNotificationPrefs(user?.id) }));
+  const prefs = prefRecord.userId === user?.id ? prefRecord.prefs : readNotificationPrefs(user?.id);
 
   const handlePrefChange = (e) => {
     const { name, checked } = e.target;
-    setPrefs((prev) => ({ ...prev, [name]: checked }));
+    const next = { ...prefs, [name]: checked };
+    try {
+      writeNotificationPrefs(user.id, next);
+      setPrefRecord({ userId: user.id, prefs: next });
+    } catch {
+      showToast("Preferensi gagal disimpan di perangkat ini.", "error");
+    }
   };
 
   const handleDeleteChild = async (target) => {
@@ -214,8 +225,9 @@ export default function ProfilePage() {
           </Reveal>
 
           {childLoading && <Spinner center label="Memuat profil anak..." />}
+          {childError && <ChildLoadError retry={retryChildren} />}
 
-          {!childLoading && childList.length === 0 && (
+          {!childLoading && !childError && childList.length === 0 && (
              <Reveal variant="slide-up">
             <Card className="mb-6 flex flex-col gap-2 p-4 lg:p-6">
               <div className="flex w-fit items-center gap-2 rounded-2xl bg-soft px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-primary ">
@@ -247,7 +259,7 @@ export default function ProfilePage() {
             </Reveal>
           )}
 
-          {!childLoading &&
+          {!childLoading && !childError &&
             childList.map((c, index) => {
               const isActive = c.id === child?.id;
               return (
@@ -328,7 +340,7 @@ export default function ProfilePage() {
               );
             })}
 
-          {!childLoading && childList.length > 0 && (
+          {!childLoading && !childError && childList.length > 0 && (
             <Button
               variant="outline"
               onClick={goAdd}
@@ -361,6 +373,7 @@ export default function ProfilePage() {
                 Notifikasi & Pengingat
               </h4>
             </div>
+            <p className="text-xs text-gray-500">Preferensi ini disimpan di perangkat ini untuk akun Anda. Belum ada layanan pengiriman notifikasi, dan preferensi tidak tersinkron antarperangkat.</p>
 
             {preferenceItems.map(({ key, title, desc }) => (
               <div

@@ -3,7 +3,7 @@ import { aiClient } from "./aiClient";
 import { growthService } from "./growthService";
 import { ageInMonthsAt, toApiGender } from "../lib/whoGrowth";
 import { cleanRiskFactors } from "../constants/riskFactorOptions";
-import { fakeReplies, fallbackReply } from "../data/chatMessages";
+import { fallbackReply } from "../data/chatMessages";
 
 /**
  * AI Nutrition Assistant.
@@ -54,7 +54,9 @@ export async function buildContext(child, consent, latestRecord = undefined) {
     name: (child.nickname || child.name || "").split(" ")[0] || undefined,
     age_months: Number.isFinite(ageMonths) && ageMonths <= 72 ? ageMonths : undefined,
     gender,
-    allergies: (child.allergies || child.avoided_foods || []).slice(0, 15),
+    allergies: Array.isArray(child.allergies ?? child.avoided_foods)
+      ? (child.allergies ?? child.avoided_foods).slice(0, 15)
+      : undefined,
     food_preferences: (child.favoriteFoods || child.dietary_preferences || []).slice(0, 15),
   };
 
@@ -104,13 +106,7 @@ function mapDbMessage(msg) {
   };
 }
 
-function getLocalFallbackReply(questionText) {
-  const q = questionText.toLowerCase();
-  for (const item of fakeReplies) {
-    if (item.keywords.some((kw) => q.includes(kw))) {
-      return item.reply;
-    }
-  }
+function getLocalFallbackReply() {
   return fallbackReply;
 }
 
@@ -181,7 +177,7 @@ export const assistantService = {
       // Graceful fallback response jika AI backend belum running atau unconfigured
       degraded = true;
       res = {
-        answer: getLocalFallbackReply(questionText),
+        answer: getLocalFallbackReply(),
         refer_to_professional: /kejang|pingsan|sesak|darurat|biru|tidak sadar/.test(questionText.toLowerCase()),
         source_details: [
           { title: "Buku Bagan MTBS Kemenkes RI", reference: "Kemenkes RI", url: null },
@@ -199,13 +195,15 @@ export const assistantService = {
     ];
 
     let saved = null;
+    let persistence = "session";
     if (userId && child?.id) {
       try {
         const base = { user_id: userId, child_id: child.id };
-        await supabase
+        const userSave = await supabase
           .from("chat_messages")
           .insert({ ...base, sender: "user", message_text: questionText });
-        const { data } = await supabase
+        if (userSave.error) throw userSave.error;
+        const { data, error } = await supabase
           .from("chat_messages")
           .insert({
             ...base,
@@ -217,7 +215,12 @@ export const assistantService = {
           })
           .select()
           .single();
+        if (error) {
+          persistence = "partial";
+          throw error;
+        }
         saved = data;
+        persistence = "database";
       } catch (err) {
         console.warn("Gagal menyimpan pesan ke Supabase:", err.message);
       }
@@ -237,17 +240,15 @@ export const assistantService = {
       ),
       disclaimer: res.disclaimer,
       degraded: Boolean(res.degraded || degraded),
+      persistence,
     };
   },
 
   /** Hapus riwayat percakapan anak. */
   async clearHistory(childId) {
-    if (!childId) return;
-    try {
-      await supabase.from("chat_messages").delete().eq("child_id", childId);
-    } catch (error) {
-      console.error("Gagal menghapus percakapan:", error.message);
-      throw error;
-    }
+    if (!childId) throw new Error("ID anak tidak valid.");
+    const { data, error } = await supabase.from("chat_messages").delete().eq("child_id", childId).select("id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("Riwayat tidak ditemukan atau tidak dapat dihapus.");
   },
 };
