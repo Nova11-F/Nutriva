@@ -3,6 +3,7 @@ import {
   Navigate,
   useLocation,
   useNavigate,
+  useParams,
   useSearchParams,
 } from "react-router-dom";
 import { ArrowLeft, ArrowRight } from "lucide-react";
@@ -20,6 +21,7 @@ import { useChild } from "../../hooks/useChild";
 import { useToast } from "../../hooks/useToast";
 import { growthService } from "../../services/growthService";
 import { ALLERGY_OPTIONS, NO_ALLERGY } from "../../constants/childOptions";
+import { buildChildData } from "./childProfileData";
 import { todayISO } from "../../utils/formatDate";
 import {
   validateIdentity,
@@ -97,7 +99,7 @@ function buildInitialValues(editing, user) {
   };
   if (!editing) return base;
 
-  const saved = editing.allergies ?? [];
+  const saved = Array.isArray(editing.allergies) ? editing.allergies : [];
   const known = saved.filter((a) => ALLERGY_OPTIONS.includes(a));
   const other = saved.filter((a) => !ALLERGY_OPTIONS.includes(a));
 
@@ -110,6 +112,9 @@ function buildInitialValues(editing, user) {
     birthOrder: String(editing.birthOrder ?? ""),
     birthWeight: editing.birthWeight ?? "",
     birthLength: editing.birthLength ?? "",
+    weight: editing.initialWeight ?? "",
+    height: editing.initialHeight ?? "",
+    headCircumference: editing.initialHeadCircumference ?? "",
     feedingType: editing.feedingType ?? "",
     allergies: saved.length === 0 ? [NO_ALLERGY] : known,
     otherAllergies: other,
@@ -120,39 +125,21 @@ function buildInitialValues(editing, user) {
   };
 }
 
-function buildChildData(v) {
-  return {
-    name: v.name.trim(),
-    birthDate: v.birthDate,
-    gender: v.gender,
-    birthOrder: Number(v.birthOrder),
-    photo: v.photo,
-    birthWeight: v.birthWeight === "" ? null : Number(v.birthWeight),
-    birthLength: v.birthLength === "" ? null : Number(v.birthLength),
-    feedingType: v.feedingType,
-    allergies: [
-      ...v.allergies.filter((a) => a !== NO_ALLERGY),
-      ...v.otherAllergies,
-    ],
-    favoriteFoods: v.favoriteFoods,
-    dislikedFoods: v.dislikedFoods,
-    medicalConditions: v.medicalConditions,
-    medicalNotes: v.medicalNotes.trim(),
-  };
-}
-
-export default function ChildProfilePage() {
+export default function ChildProfilePage({ mode = "onboarding" }) {
   const [params] = useSearchParams();
+  const { childId } = useParams();
   const { childList, loading } = useChild();
-  const editId = Number(params.get("edit")) || null;
-  const parentOnly = params.get("mode") === "parent";
+  const parentOnly = mode === "onboarding" && params.get("mode") === "parent";
+  const legacyEditId = params.get("edit");
+  const editId = mode === "edit" ? childId : mode === "onboarding" ? legacyEditId : null;
 
   if (loading) return <Spinner center label="Memuat data anak..." />;
   if (parentOnly)
     return <OnboardingWizard key="parent" editing={null} parentOnly />;
 
-  const editing = editId ? childList.find((c) => c.id === editId) : null;
-  if (editId && !editing) return <Navigate to="/profile" replace />;
+  const editing = editId ? childList.find((c) => String(c.id) === editId) : null;
+  if ((mode === "edit" || (mode === "onboarding" && legacyEditId !== null)) && !editing)
+    return <Navigate to="/profile" replace />;
 
   return <OnboardingWizard key={editing?.id ?? "new"} editing={editing} />;
 }

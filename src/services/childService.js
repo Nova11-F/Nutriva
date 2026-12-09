@@ -10,6 +10,43 @@ function riskFactorsFromOnboarding(data) {
   });
 }
 
+function profileFromForm(data) {
+  return {
+    birthOrder: data.birthOrder,
+    birthWeight: data.birthWeight,
+    birthLength: data.birthLength,
+    feedingType: data.feedingType,
+    dislikedFoods: data.dislikedFoods,
+    medicalConditions: data.medicalConditions,
+    medicalNotes: data.medicalNotes,
+    initialHeadCircumference: data.headCircumference,
+  };
+}
+
+function mapChild(c) {
+  const riskFactors = c.risk_factors || {};
+  const profile = riskFactors.profile || {};
+  return {
+    ...c,
+    photo: c.photo_url,
+    birthDate: c.birth_date,
+    initialWeight: c.initial_weight_kg,
+    initialHeight: c.initial_height_cm,
+    allergies: Array.isArray(c.avoided_foods) ? c.avoided_foods : null,
+    avoidedFoods: Array.isArray(c.avoided_foods) ? c.avoided_foods : null,
+    favoriteFoods: c.dietary_preferences || [],
+    riskFactors,
+    birthOrder: profile.birthOrder,
+    birthWeight: profile.birthWeight ?? riskFactors.birth_weight_kg,
+    birthLength: profile.birthLength ?? riskFactors.birth_length_cm,
+    feedingType: profile.feedingType,
+    dislikedFoods: profile.dislikedFoods || [],
+    medicalConditions: profile.medicalConditions || [],
+    medicalNotes: profile.medicalNotes || "",
+    initialHeadCircumference: profile.initialHeadCircumference,
+  };
+}
+
 export const childService = {
   /**
    * Mengambil semua profil anak milik user dari Supabase
@@ -27,15 +64,7 @@ export const childService = {
       return [];
     }
 
-    return (data || []).map((c) => ({
-      ...c,
-      birthDate: c.birth_date,
-      initialWeight: c.initial_weight_kg,
-      initialHeight: c.initial_height_cm,
-      allergies: c.avoided_foods || [],
-      favoriteFoods: c.dietary_preferences || [],
-      riskFactors: c.risk_factors || {},
-    }));
+    return (data || []).map(mapChild);
   },
 
   /**
@@ -48,52 +77,62 @@ export const childService = {
       nickname: data.nickname || data.name.split(" ")[0],
       birth_date: data.birthDate,
       gender: data.gender,
-      initial_weight_kg: Number(data.weight || data.initialWeight || 3.0),
-      initial_height_cm: Number(data.height || data.initialHeight || 50.0),
+      initial_weight_kg: data.weight,
+      initial_height_cm: data.height,
       dietary_preferences: data.favoriteFoods || [],
-      avoided_foods: data.allergies || [],
+      avoided_foods: data.allergies,
       photo_url: data.photo || null,
+      risk_factors: {
+        ...riskFactorsFromOnboarding(data),
+        profile: profileFromForm(data),
+      },
     };
-    const rf = riskFactorsFromOnboarding(data);
-    if (Object.keys(rf).length) payload.risk_factors = rf;
-
-    let { data: created, error } = await supabase.from("children").insert(payload).select().single();
-    if (error && /risk_factors/.test(error.message || "")) {
-      // migrasi AI belum dijalankan: simpan profil tanpa faktor risiko
-      delete payload.risk_factors;
-      ({ data: created, error } = await supabase.from("children").insert(payload).select().single());
-    }
+    const { data: created, error } = await supabase.from("children").insert(payload).select().single();
 
     if (error) {
       console.error("Gagal membuat profil anak:", error.message);
       throw error;
     }
 
-    return {
-      ...created,
-      birthDate: created.birth_date,
-      initialWeight: created.initial_weight_kg,
-      initialHeight: created.initial_height_cm,
-      allergies: created.avoided_foods || [],
-      favoriteFoods: created.dietary_preferences || [],
-      riskFactors: created.risk_factors || {},
-    };
+    return mapChild(created);
   },
 
   /**
    * Memperbarui profil anak di Supabase
    */
   async update(id, data) {
+    const { data: current, error: readError } = await supabase
+      .from("children")
+      .select("*")
+      .eq("id", id)
+      .single();
+    if (readError) throw readError;
+
     const updates = {
       updated_at: new Date().toISOString(),
     };
-    if (data.name) updates.name = data.name;
+    if (data.name) {
+      updates.name = data.name;
+      updates.nickname = data.name.split(" ")[0];
+    }
     if (data.birthDate) updates.birth_date = data.birthDate;
     if (data.gender) updates.gender = data.gender;
-    if (data.allergies) updates.avoided_foods = data.allergies;
-    if (data.favoriteFoods) updates.dietary_preferences = data.favoriteFoods;
+    if (data.allergies !== undefined) updates.avoided_foods = data.allergies;
+    if (data.favoriteFoods !== undefined) updates.dietary_preferences = data.favoriteFoods;
     if (data.photo !== undefined) updates.photo_url = data.photo;
-    if (data.riskFactors) updates.risk_factors = cleanRiskFactors(data.riskFactors);
+    if (data.riskFactors || data.birthOrder !== undefined) {
+      const existing = current.risk_factors || {};
+      const riskFactors = data.riskFactors && data.birthOrder === undefined
+        ? { ...cleanRiskFactors(data.riskFactors), profile: existing.profile }
+        : { ...existing, ...riskFactorsFromOnboarding(data) };
+      if (data.birthOrder !== undefined) {
+        if (data.birthWeight == null) delete riskFactors.birth_weight_kg;
+        if (data.birthLength == null) delete riskFactors.birth_length_cm;
+        if (data.feedingType !== "asi_exclusive") delete riskFactors.exclusive_breastfeeding;
+        riskFactors.profile = { ...riskFactors.profile, ...profileFromForm(data) };
+      }
+      updates.risk_factors = riskFactors;
+    }
 
     const { data: updated, error } = await supabase
       .from("children")
@@ -107,15 +146,7 @@ export const childService = {
       throw error;
     }
 
-    return {
-      ...updated,
-      birthDate: updated.birth_date,
-      initialWeight: updated.initial_weight_kg,
-      initialHeight: updated.initial_height_cm,
-      allergies: updated.avoided_foods || [],
-      favoriteFoods: updated.dietary_preferences || [],
-      riskFactors: updated.risk_factors || {},
-    };
+    return mapChild(updated);
   },
 
   /**

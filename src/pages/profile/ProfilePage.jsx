@@ -51,9 +51,9 @@ const preferenceItems = [
 
 export default function ProfilePage() {
   const navigate = useNavigate();
-  const goAdd = () => navigate("/onboarding", { state: { from: "/profile" } });
+  const goAdd = () => navigate("/children/new", { state: { from: "/profile" } });
   const goEdit = (id) =>
-    navigate(`/onboarding?edit=${id}`, { state: { from: "/profile" } });
+    navigate(`/children/${id}/edit`, { state: { from: "/profile" } });
   const { user, logout } = useAuth();
   const {
     child,

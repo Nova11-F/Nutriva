@@ -37,6 +37,8 @@ export default function AppRoutes() {
 
       <Route element={<OnboardingLayout />}>
         <Route path="/onboarding" element={<ChildProfilePage />} />
+        <Route path="/children/new" element={<ChildProfilePage mode="new" />} />
+        <Route path="/children/:childId/edit" element={<ChildProfilePage mode="edit" />} />
         <Route path="/profile/:changepass" element={<ChangePasswordPage />} />
       </Route>
 

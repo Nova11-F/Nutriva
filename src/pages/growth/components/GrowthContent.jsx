@@ -362,7 +362,7 @@ export default function GrowthContent() {
               </p>
               <button
                 onClick={() =>
-                  navigate("/onboarding", { state: { from: "/growth" } })
+                  navigate("/children/new", { state: { from: "/growth" } })
                 }
                 className="mt-auto flex w-fit cursor-pointer items-center gap-1 text-xs font-semibold text-primary hover:underline"
               >

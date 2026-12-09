@@ -14,7 +14,7 @@ import Reveal from "../../../components/Reveal";
 export default function HomeEmpty() {
   const navigate = useNavigate();
 
-  const goAdd = () => navigate("/onboarding", { state: { from: "/profile" } });
+  const goAdd = () => navigate("/children/new", { state: { from: "/profile" } });
   const goAssistant = () => navigate("/assistant");
   return (
     <>

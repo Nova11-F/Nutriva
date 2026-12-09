@@ -1,6 +1,5 @@
 import { supabase } from "./supabase";
 import { ageInMonthsAt, assessMeasurement } from "../lib/whoGrowth";
-import { growthRecords as initialRecords } from "../data/growthRecords";
 
 /**
  * Z-score memakai tabel LMS resmi WHO Child Growth Standards 2006 (src/lib/whoGrowth.js),
@@ -26,33 +25,18 @@ function getLocalRecords(childId) {
   try {
     const raw = localStorage.getItem(LOCAL_GROWTH_KEY);
     const list = raw ? JSON.parse(raw) : [];
-    if (list.length === 0 && (String(childId) === "1" || !childId)) {
-      const seeded = initialRecords.map((r) => {
-        const z = assessMeasurement({ ageMonths: 18, gender: "Perempuan", weightKg: r.weight, heightCm: r.height });
-        return {
-          id: r.id,
-          childId: r.childId,
-          date: r.date,
-          ageInMonths: 18,
-          weight: r.weight,
-          height: r.height,
-          headCircumference: r.headCircumference || 47.5,
-          zScoreWaz: z.zWaz,
-          zScoreHaz: z.zHaz,
-          zScoreWhz: z.zWhz,
-          needsAttention: z.needsAttention,
-          insightStatus: z.insightStatus,
-          insightMessage: z.insightMessage,
-          createdAt: new Date(r.date).toISOString(),
-        };
-      });
-      localStorage.setItem(LOCAL_GROWTH_KEY, JSON.stringify(seeded));
-      return seeded;
-    }
-    return String(childId) ? list.filter((r) => String(r.childId) === String(childId)) : list;
+    if (!Array.isArray(list)) return [];
+    return childId ? list.filter((r) => String(r.childId) === String(childId)) : [];
   } catch {
     return [];
   }
+}
+
+function latestLocalRecord(records) {
+  return [...records].sort((a, b) =>
+    String(b.date).localeCompare(String(a.date)) ||
+    String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+  )[0] || null;
 }
 
 function mapRow(row) {
@@ -157,12 +141,14 @@ export const growthService = {
   async getLatest(childId) {
     if (!childId) return null;
     const locals = getLocalRecords(childId);
+    const latestLocal = latestLocalRecord(locals);
     try {
       const { data, error } = await supabase
         .from("growth_records")
         .select("*, children(gender)")
         .eq("child_id", childId)
         .order("measurement_date", { ascending: false })
+        .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
 
@@ -174,13 +160,15 @@ export const growthService = {
             row.headCircumference = match.headCircumference;
           }
         }
-        return row;
+        return latestLocal && String(latestLocal.date) > String(row.date)
+          ? latestLocal
+          : row;
       }
     } catch (err) {
       console.warn("Supabase getLatest error:", err.message);
     }
 
-    return locals.length > 0 ? locals[locals.length - 1] : null;
+    return latestLocal;
   },
 
   /**

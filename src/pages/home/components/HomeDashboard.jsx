@@ -862,7 +862,7 @@ export default function HomeDashboard({ child }) {
             })}
             <Button
               onClick={() =>
-                navigate("/onboarding", { state: { from: "/home" } })
+                navigate("/children/new", { state: { from: "/home" } })
               }
               variant="ghost"
               className="flex shrink-0 items-center gap-1 border border-gray-300 px-4 py-2 text-sm text-gray-500 hover:bg-background cursor-pointer"

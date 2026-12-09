@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useChild } from "../../../hooks/useChild";
 import { recipeService } from "../../../services/recipeService";
+import { growthService } from "../../../services/growthService";
 import { todayISO } from "../../../utils/formatDate";
 import { getRecipeImage, handleRecipeImgError } from "../../../utils/recipeImages";
 import DailySummaryBar from "./DailySummaryBar";
@@ -26,6 +27,13 @@ function getDiffMonths(birthDateStr, targetDateStr = new Date()) {
   const t = new Date(targetDateStr);
   const diffTime = t - b;
   return Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24 * 30.4375)));
+}
+
+function positiveWeight(value) {
+  const weight = Number(value);
+  return value !== null && value !== undefined && value !== "" && Number.isFinite(weight) && weight > 0
+    ? weight
+    : null;
 }
 
 function getMpasiPhase(ageMonths) {
@@ -120,6 +128,7 @@ export default function NutritionContent() {
   const [inspirations, setInspirations] = useState(fallbackInspirations);
   const [scheduleList, setScheduleList] = useState([]);
   const [dailySummary, setDailySummary] = useState(null);
+  const [latestWeights, setLatestWeights] = useState({});
 
   const currentChild = activeChild || childList[0] || null;
   const childName = currentChild?.name ?? "Si Kecil";
@@ -130,6 +139,17 @@ export default function NutritionContent() {
   const ageMonths = useMemo(() => {
     return getDiffMonths(currentChild?.birthDate);
   }, [currentChild?.birthDate]);
+
+  useEffect(() => {
+    let ignore = false;
+    Promise.all(childList.map(async (profile) => {
+      const latest = await growthService.getLatest(profile.id);
+      return [profile.id, positiveWeight(latest?.weight)];
+    })).then((entries) => {
+      if (!ignore) setLatestWeights(Object.fromEntries(entries));
+    });
+    return () => { ignore = true; };
+  }, [childList]);
 
   useEffect(() => {
     let ignore = false;
@@ -296,7 +316,7 @@ export default function NutritionContent() {
             </h2>
             <Button
               onClick={() =>
-                navigate("/onboarding", { state: { from: "/nutrition" } })
+                navigate("/children/new", { state: { from: "/nutrition" } })
               }
               variant="outline"
               size="sm"
@@ -312,9 +332,10 @@ export default function NutritionContent() {
               const active = p.id === currentChild?.id;
               const pAge = getDiffMonths(p.birthDate);
               const initial = p.name ? p.name.slice(0, 2).toUpperCase() : "AN";
-              const allergies = Array.isArray(p.avoidedFoods) && p.avoidedFoods.length > 0
-                ? `Alergi: ${p.avoidedFoods.join(", ")}`
-                : "Bebas Alergi";
+              const allergies = Array.isArray(p.allergies)
+                ? (p.allergies.length > 0 ? `Alergi: ${p.allergies.join(", ")}` : "Bebas Alergi")
+                : "Alergi belum tersedia";
+              const weight = latestWeights[p.id] ?? positiveWeight(p.initialWeight);
               const phase = getMpasiPhase(pAge);
 
               return (
@@ -343,7 +364,7 @@ export default function NutritionContent() {
                         {p.name}
                       </p>
                       <p className="text-xs text-gray-500">
-                        {pAge} Bln · {p.initialWeightKg || "-"} kg
+                        {pAge} Bln · {weight ?? "-"} kg
                       </p>
                     </div>
                     {active && (
@@ -382,7 +403,7 @@ export default function NutritionContent() {
               </p>
               <button
                 onClick={() =>
-                  navigate("/onboarding", { state: { from: "/nutrition" } })
+                  navigate("/children/new", { state: { from: "/nutrition" } })
                 }
                 className="mt-auto flex w-fit items-center gap-1 text-xs font-semibold text-primary cursor-pointer hover:underline"
               >
