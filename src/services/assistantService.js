@@ -2,6 +2,7 @@ import { supabase } from "./supabase";
 import { aiClient } from "./aiClient";
 import { growthService } from "./growthService";
 import { ageInMonthsAt, toApiGender } from "../lib/whoGrowth";
+import { cleanRiskFactors } from "../constants/riskFactorOptions";
 import { fakeReplies, fallbackReply } from "../data/chatMessages";
 
 /**
@@ -38,7 +39,7 @@ function daysBetween(a, b) {
   return Math.abs(new Date(b) - new Date(a)) / 86400000;
 }
 
-async function buildContext(child, consent, latestRecord = undefined) {
+export async function buildContext(child, consent, latestRecord = undefined) {
   if (!child) return {};
   let gender;
   try {
@@ -59,7 +60,7 @@ async function buildContext(child, consent, latestRecord = undefined) {
 
   let growthInput;
   if (gender && Number.isFinite(ageMonths) && ageMonths <= 59) {
-    const rf = child.risk_factors || child.riskFactors || {};
+    const rf = cleanRiskFactors(child.risk_factors || child.riskFactors);
     growthInput = { child_age_months: ageMonths, gender, ...rf };
     const latest = latestRecord !== undefined ? latestRecord : await growthService.getLatest(child.id);
     if (latest && daysBetween(latest.date, new Date()) <= MEASUREMENT_MAX_AGE_DAYS && latest.ageInMonths <= 59) {
@@ -67,9 +68,12 @@ async function buildContext(child, consent, latestRecord = undefined) {
       growthInput = {
         ...growthInput,
         child_age_months: Math.floor(latest.ageInMonths),
-        height_cm: latest.height || undefined,
-        weight_kg: latest.weight || undefined,
+        height_cm: latest.height > 35 && latest.height < 130 ? latest.height : undefined,
+        weight_kg: latest.weight > 1 && latest.weight < 35 ? latest.weight : undefined,
       };
+    }
+    if (growthInput.height_cm && growthInput.birth_length_cm && growthInput.height_cm < growthInput.birth_length_cm) {
+      delete growthInput.birth_length_cm;
     }
   }
   return { child_profile: childProfile, growth_input: growthInput };

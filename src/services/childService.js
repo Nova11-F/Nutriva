@@ -128,7 +128,9 @@ export const childService = {
       if (data.birthOrder !== undefined) {
         if (data.birthWeight == null) delete riskFactors.birth_weight_kg;
         if (data.birthLength == null) delete riskFactors.birth_length_cm;
-        if (data.feedingType !== "asi_exclusive") delete riskFactors.exclusive_breastfeeding;
+        if (data.feedingType !== "asi_exclusive" && existing.exclusive_breastfeeding !== "No") {
+          delete riskFactors.exclusive_breastfeeding;
+        }
         riskFactors.profile = { ...riskFactors.profile, ...profileFromForm(data) };
       }
       updates.risk_factors = riskFactors;

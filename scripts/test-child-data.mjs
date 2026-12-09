@@ -63,9 +63,17 @@ const context = vm.createContext({ console, localStorage });
 const supabaseModule = new vm.SyntheticModule(["supabase"], function () {
   this.setExport("supabase", { from: query });
 }, { context });
-const whoModule = new vm.SyntheticModule(["ageInMonthsAt", "assessMeasurement"], function () {
+const whoModule = new vm.SyntheticModule(["ageInMonthsAt", "assessMeasurement", "toApiGender"], function () {
   this.setExport("ageInMonthsAt", () => 12);
   this.setExport("assessMeasurement", () => ({}));
+  this.setExport("toApiGender", (g) => (g === "male" ? "M" : "F"));
+}, { context });
+const aiClientModule = new vm.SyntheticModule(["aiClient"], function () {
+  this.setExport("aiClient", {});
+}, { context });
+const chatMessagesModule = new vm.SyntheticModule(["fakeReplies", "fallbackReply"], function () {
+  this.setExport("fakeReplies", {});
+  this.setExport("fallbackReply", "");
 }, { context });
 const modules = new Map();
 async function load(path) {
@@ -75,7 +83,10 @@ async function load(path) {
   modules.set(path, module);
   await module.link((specifier) => {
     if (specifier === "./supabase") return supabaseModule;
+    if (specifier === "./aiClient") return aiClientModule;
+    if (specifier === "./growthService") return load("src/services/growthService.js");
     if (specifier === "../lib/whoGrowth") return whoModule;
+    if (specifier === "../data/chatMessages") return chatMessagesModule;
     if (specifier === "../constants/riskFactorOptions") return load("src/constants/riskFactorOptions.js");
     if (specifier === "../../constants/childOptions") return load("src/constants/childOptions.js");
     throw new Error(`Unexpected import: ${specifier}`);
@@ -142,14 +153,43 @@ test("profil anak tersimpan, dapat diedit berdasarkan UUID, dan tetap lengkap se
   assert.equal(refreshed.initialHeadCircumference, 45);
   assert.equal(refreshed.photo, "photo-url");
 
-  await childService.update(childId, { riskFactors: { mother_age: 30 } });
+  await childService.update(childId, { riskFactors: { mother_age: 30, exclusive_breastfeeding: "No" } });
   const [afterRiskEdit] = await childService.getAllByUserId(userId);
   assert.equal(afterRiskEdit.birthOrder, 2);
   assert.equal(afterRiskEdit.riskFactors.mother_age, 30);
+  await childService.update(childId, { ...input, feedingType: "formula_mpasi" });
+  const [afterFeedEdit] = await childService.getAllByUserId(userId);
+  assert.equal(afterFeedEdit.riskFactors.exclusive_breastfeeding, "No");
   await childService.update(childId, { allergies: [] });
   assert.deepEqual(Array.from((await childService.getAllByUserId(userId))[0].allergies), []);
   rows.children[0].avoided_foods = null;
   assert.equal((await childService.getAllByUserId(userId))[0].allergies, null);
+});
+
+test("konteks asisten AI menyaring risk_factors.profile agar tidak ditolak 422", async () => {
+  const { buildContext } = (await load("src/services/assistantService.js")).namespace;
+  const childWithProfile = {
+    id: childId,
+    name: "Aira",
+    birthDate: "2025-08-01",
+    gender: "female",
+    allergies: ["Telur"],
+    favoriteFoods: ["Pisang"],
+    risk_factors: {
+      mother_age: 29,
+      birth_length_cm: 50,
+      profile: { birthOrder: 2, medicalNotes: "Catatan" },
+    },
+  };
+  const ctx = await buildContext(childWithProfile, true, {
+    date: new Date().toISOString().slice(0, 10),
+    ageInMonths: 12,
+    height: 75,
+    weight: 9.5,
+  });
+  assert.equal(ctx.growth_input.profile, undefined);
+  assert.equal(ctx.growth_input.mother_age, 29);
+  assert.equal(ctx.growth_input.height_cm, 75);
 });
 
 test("pengukuran terbaru dipilih per UUID tanpa data dummy", async () => {
