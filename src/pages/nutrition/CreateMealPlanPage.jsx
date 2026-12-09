@@ -11,19 +11,15 @@ import {
   Clock,
 } from "lucide-react";
 import Card from "../../components/ui/Card";
+import ChildLoadError from "../../components/ui/ChildLoadError";
+import Spinner from "../../components/ui/Spinner";
 import Button from "../../components/ui/Button";
 import { useChild } from "../../hooks/useChild";
 import { useToast } from "../../hooks/useToast";
 import { recipeService } from "../../services/recipeService";
+import { suitableRecipes, childAllergies } from "../../utils/recipeSafety";
+import { getAgeInMonths, todayISO } from "../../utils/formatDate";
 import Reveal from "../../components/Reveal";
-
-function getDiffMonths(birthDateStr, targetDateStr = new Date()) {
-  if (!birthDateStr) return 0;
-  const b = new Date(birthDateStr);
-  const t = new Date(targetDateStr);
-  const diffTime = t - b;
-  return Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24 * 30.4375)));
-}
 
 const days = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"];
 const sessionTypes = ["Makan Utama", "Selingan", "ASI / Susu"];
@@ -46,7 +42,7 @@ const fieldStyle =
 
 export default function CreateMealPlanPage() {
   const navigate = useNavigate();
-  const { child: activeChild, childList, selectChild } = useChild();
+  const { child: activeChild, childList, selectChild, loading, error, retry } = useChild();
   const { showSuccess, showError } = useToast();
 
   const [selectedChildId, setSelectedChildId] = useState(
@@ -67,8 +63,16 @@ export default function CreateMealPlanPage() {
   }, [childList, selectedChildId, activeChild]);
 
   const childAgeMonths = useMemo(() => {
-    return getDiffMonths(currentChild?.birthDate);
+    return getAgeInMonths(currentChild?.birthDate);
   }, [currentChild?.birthDate]);
+
+  const [sessions, setSessions] = useState([
+    { id: 1, time: "07:00", type: "Makan Utama", menu: "", custom: false },
+    { id: 2, time: "09:30", type: "Selingan", menu: "", custom: false },
+    { id: 3, time: "12:00", type: "Makan Utama", menu: "", custom: false },
+    { id: 4, time: "15:30", type: "Selingan", menu: "", custom: true },
+    { id: 5, time: "18:30", type: "Makan Utama", menu: "", custom: false },
+  ]);
 
   // Muat resep rekomendasi dari Supabase
   useEffect(() => {
@@ -78,8 +82,12 @@ export default function CreateMealPlanPage() {
         const data = await recipeService.getAllRecipes({
           ageMonths: childAgeMonths,
         });
-        if (!ignore && data) {
-          setAvailableRecipes(data);
+        if (!ignore) {
+          const safe = currentChild ? suitableRecipes(data || [], currentChild) : [];
+          setAvailableRecipes(safe);
+          setSessions((prev) => prev.map((session, index) => session.custom ? session : {
+            ...session, menu: safe[index]?.title || "",
+          }));
         }
       } catch (e) {
         console.error("Gagal load recipes:", e);
@@ -89,58 +97,10 @@ export default function CreateMealPlanPage() {
     return () => {
       ignore = true;
     };
-  }, [childAgeMonths]);
+  }, [childAgeMonths, currentChild]);
 
-  const defaultMenuOptions = useMemo(() => {
-    if (availableRecipes.length > 0) {
-      return availableRecipes.map((r) => r.title);
-    }
-    return [
-      "Nasi Tim Hati Ayam & Wortel Gurih",
-      "Puree Alpukat Santan & Potongan Buah Naga",
-      "Semur Ayam Kampung + 2 Telur Puyuh + Buncis Iris",
-      "Bola Daging Sapi Cincang, Kentang Halus, Wortel Parut Rebus",
-      "Bubur Saring Daging Sapi & Labu Kuning",
-    ];
-  }, [availableRecipes]);
-
-  const [sessions, setSessions] = useState([
-    {
-      id: 1,
-      time: "07:00",
-      type: "Makan Utama",
-      menu: defaultMenuOptions[0] || "",
-      custom: false,
-    },
-    {
-      id: 2,
-      time: "09:30",
-      type: "Selingan",
-      menu: defaultMenuOptions[1] || "",
-      custom: false,
-    },
-    {
-      id: 3,
-      time: "12:00",
-      type: "Makan Utama",
-      menu: defaultMenuOptions[2] || "",
-      custom: false,
-    },
-    {
-      id: 4,
-      time: "15:30",
-      type: "Selingan",
-      menu: "Potongan Buah Pepaya Manis",
-      custom: true,
-    },
-    {
-      id: 5,
-      time: "18:30",
-      type: "Makan Utama",
-      menu: defaultMenuOptions[3] || "",
-      custom: false,
-    },
-  ]);
+  const safeRecipes = useMemo(() => currentChild ? suitableRecipes(availableRecipes, currentChild) : [], [availableRecipes, currentChild]);
+  const defaultMenuOptions = useMemo(() => safeRecipes.map((r) => r.title), [safeRecipes]);
 
   const toggleDay = (d) =>
     setActiveDays((prev) =>
@@ -186,18 +146,20 @@ export default function CreateMealPlanPage() {
       showError("Silakan isi minimal 1 menu makanan dalam jadwal.");
       return;
     }
+    if (filledSessions.some((s) => !s.custom && !safeRecipes.some((r) => r.title === s.menu))) {
+      showError("Menu rekomendasi berubah. Pilih menu yang tersedia untuk profil anak ini.");
+      return;
+    }
 
     try {
       setSaving(true);
       // Temukan recipe_id pertama yang cocok atau gunakan default
-      const matchedRecipe =
-        availableRecipes.find((r) => r.title === filledSessions[0].menu) ||
-        availableRecipes[0];
+      const matchedRecipe = safeRecipes.find((r) => filledSessions.some((s) => !s.custom && s.menu === r.title));
 
-      await recipeService.saveMealPlan({
+      const result = await recipeService.saveMealPlan({
         childId: currentChild.id,
-        recipeId: matchedRecipe?.id || "default-plan",
-        plannedDate: new Date().toISOString().split("T")[0],
+        recipeId: matchedRecipe?.id || null,
+        plannedDate: todayISO(),
         preferences: {
           period,
           activeDays,
@@ -205,7 +167,11 @@ export default function CreateMealPlanPage() {
         },
       });
 
-      showSuccess(`Jadwal makan untuk ${currentChild.name} berhasil disimpan!`);
+      if (result.persistence === "local") {
+        showError(`Jadwal ${currentChild.name} hanya tersimpan di perangkat ini dan belum tersinkron ke Supabase.`);
+      } else {
+        showSuccess(`Jadwal makan untuk ${currentChild.name} berhasil disimpan!`);
+      }
       navigate("/nutrition");
     } catch (err) {
       console.error(err);
@@ -215,12 +181,10 @@ export default function CreateMealPlanPage() {
     }
   };
 
-  const allergyList =
-    Array.isArray(currentChild?.avoidedFoods) &&
-    currentChild.avoidedFoods.length > 0
-      ? currentChild.avoidedFoods.join(", ")
-      : null;
+  const allergyList = childAllergies(currentChild)?.join(", ") || null;
 
+  if (loading) return <Spinner center label="Memuat data anak..." />;
+  if (error) return <ChildLoadError retry={retry} />;
   return (
     <>
       <div className="mx-auto flex w-full flex-col gap-6 px-4 py-6">
@@ -255,7 +219,7 @@ export default function CreateMealPlanPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {childList.map((c, index) => {
               const active = c.id === currentChild?.id;
-              const cAge = getDiffMonths(c.birthDate);
+              const cAge = getAgeInMonths(c.birthDate);
               const initial = c.name ? c.name.slice(0, 2).toUpperCase() : "AN";
               const cAllergy =
                 Array.isArray(c.avoidedFoods) && c.avoidedFoods.length > 0
@@ -272,6 +236,8 @@ export default function CreateMealPlanPage() {
                     aria-pressed={active}
                     onClick={() => {
                       setSelectedChildId(c.id);
+                      setAvailableRecipes([]);
+                      setSessions((prev) => prev.map((session) => ({ ...session, menu: "" })));
                       selectChild(c.id);
                     }}
                     className="flex cursor-pointer flex-col gap-2 transition hover:border-primary"
@@ -315,8 +281,7 @@ export default function CreateMealPlanPage() {
               <ShieldAlert size={16} className="mt-0.5 shrink-0 text-warning" />
               <span>
                 {currentChild.name} memiliki catatan alergi terhadap{" "}
-                <b>{allergyList}</b>. Sistem secara otomatis menyaring resep
-                yang mengandung alergen tersebut.
+                <b>{allergyList}</b>. Periksa kembali bahan dan label kemasan sebelum menyajikan menu. Menu kustom belum diverifikasi.
               </span>
             </Card>
           </Reveal>
@@ -410,6 +375,7 @@ export default function CreateMealPlanPage() {
 
           <Reveal variant="slide-up">
             <Card className="flex flex-col gap-4">
+              {defaultMenuOptions.length === 0 && <p className="text-sm text-warning">Belum ada resep yang dapat diverifikasi untuk usia dan alergi anak ini. Menu kustom adalah pilihan Anda dan perlu diperiksa sendiri.</p>}
               {sessions.map((s, idx) => (
                 <div
                   key={s.id}

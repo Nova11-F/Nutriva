@@ -1,11 +1,12 @@
 import { supabase } from "./supabase";
 import { recipes as localRecipes } from "../data/recipe";
 import { todayISO } from "../utils/formatDate";
+import { suitableRecipes } from "../utils/recipeSafety";
 import { calculatePortionNutrition } from "../utils/nutritionUtils";
 import { getRecipeImage } from "../utils/recipeImages";
 
 const LOCAL_FOOD_LOGS_KEY = "nutriva_food_logs_local";
-const LOCAL_RECENT_FOODS_KEY = "nutriva_recent_foods_local";
+const LOCAL_RECENT_FOODS_PREFIX = "nutriva_recent_foods_local_";
 const LOCAL_FAV_FOODS_PREFIX = "nutriva_favorite_foods_";
 
 function readJsonStorage(key, fallback) {
@@ -17,11 +18,23 @@ function readJsonStorage(key, fallback) {
   }
 }
 
+function readRowsForWrite(key) {
+  const raw = localStorage.getItem(key);
+  if (!raw) return [];
+  let rows;
+  try { rows = JSON.parse(raw); }
+  catch { throw new Error("Data lokal tidak dapat dibaca. Simpan salinannya sebelum mencoba lagi."); }
+  if (!Array.isArray(rows)) throw new Error("Format data lokal tidak valid. Simpan salinannya sebelum mencoba lagi.");
+  return rows;
+}
+
 function writeJsonStorage(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch (err) {
     console.warn("Gagal menulis localStorage:", err?.message || err);
+    return false;
   }
 }
 
@@ -50,6 +63,7 @@ function formatFoodLogRow(row) {
       iron_mg: Number(calc.iron_mg) || 0,
     },
     created_at: row.created_at,
+    persistence: String(row.id || "").startsWith("local-food-") ? "local" : "database",
   };
 }
 
@@ -116,19 +130,13 @@ export const recipeService = {
     // Fallback ke data/recipe.js
     let filtered = localRecipes.map(formatLocalRecipe);
     if (ageMonths !== undefined && ageMonths !== null) {
-      const byAge = filtered.filter(
+      filtered = filtered.filter(
         (r) => r.min_age_months <= ageMonths && r.max_age_months >= ageMonths
       );
-      if (byAge.length > 0) {
-        filtered = byAge;
-      }
     }
 
     if (budgetTier) {
-      const byTier = filtered.filter((r) => r.budget_tier === budgetTier);
-      if (byTier.length > 0) {
-        filtered = byTier;
-      }
+      filtered = filtered.filter((r) => r.budget_tier === budgetTier);
     }
 
     return filtered;
@@ -171,17 +179,16 @@ export const recipeService = {
       return formatLocalRecipe(matched);
     }
 
-    return localRecipes[0] ? formatLocalRecipe(localRecipes[0]) : null;
+    return null;
   },
 
   /**
    * Rule-Based Recommendation: Merekomendasikan resep sesuai anak & bahan
    */
-  async generateMenuRecommendation({ childAgeMonths, availableIngredients = [], excludedRecipeIds = [] } = {}) {
+  async generateMenuRecommendation({ child, childAgeMonths, availableIngredients = [], excludedRecipeIds = [] } = {}) {
+    if (!child) return [];
     let list = await this.getAllRecipes({ ageMonths: childAgeMonths });
-    if (!list || list.length === 0) {
-      list = localRecipes.map(formatLocalRecipe);
-    }
+    list = suitableRecipes(list, child);
 
     if (excludedRecipeIds.length > 0) {
       list = list.filter((r) => !excludedRecipeIds.includes(r.id) && !excludedRecipeIds.includes(r.slug));
@@ -211,7 +218,7 @@ export const recipeService = {
     let childId = arg1;
     let recipeId = arg2;
     let inputPreferences = arg3 || {};
-    let plannedDate = new Date().toISOString().split("T")[0];
+    let plannedDate = todayISO();
 
     // Dukung pemanggilan dengan objek tunggal: saveMealPlan({ childId, recipeId, plannedDate, preferences })
     if (typeof arg1 === "object" && arg1 !== null) {
@@ -236,7 +243,8 @@ export const recipeService = {
           .select()
           .single();
 
-        if (!error && data) return data;
+        if (!error && data) return { ...data, persistence: "database" };
+        if (error) console.warn("Gagal simpan jadwal ke Supabase:", error.message);
       } catch (err) {
         console.warn("Gagal simpan ke Supabase, simpan ke lokal:", err.message);
       }
@@ -244,7 +252,7 @@ export const recipeService = {
 
     // Fallback simpan ke localStorage agar tidak pernah gagal sistem
     const localKey = "nutriva_saved_meal_plans";
-    const existing = JSON.parse(localStorage.getItem(localKey) || "[]");
+    const existing = readRowsForWrite(localKey);
     const newPlan = {
       id: "local-" + Date.now(),
       child_id: childId,
@@ -254,8 +262,8 @@ export const recipeService = {
       created_at: new Date().toISOString(),
     };
     existing.unshift(newPlan);
-    localStorage.setItem(localKey, JSON.stringify(existing));
-    return newPlan;
+    if (!writeJsonStorage(localKey, existing)) throw new Error("Jadwal makan gagal disimpan ke Supabase dan perangkat ini.");
+    return { ...newPlan, persistence: "local" };
   },
 
   /**
@@ -330,20 +338,21 @@ export const recipeService = {
   /**
    * Mencatat makanan ke daftar baru saja dicatat (Recent Food)
    */
-  recordRecentFood(food) {
-    if (!food?.id && !food?.name) return;
-    const list = readJsonStorage(LOCAL_RECENT_FOODS_KEY, []);
+  recordRecentFood(food, childId) {
+    if ((!food?.id && !food?.name) || !childId) return;
+    const keyName = `${LOCAL_RECENT_FOODS_PREFIX}${childId}`;
+    const list = readJsonStorage(keyName, []);
     const key = food.id || food.name.toLowerCase();
     const filtered = list.filter((item) => (item.id || item.name?.toLowerCase()) !== key);
     filtered.unshift(food);
-    writeJsonStorage(LOCAL_RECENT_FOODS_KEY, filtered.slice(0, 10));
+    writeJsonStorage(keyName, filtered.slice(0, 10));
   },
 
   /**
    * Mengambil daftar makanan yang baru saja dicatat
    */
-  getRecentFoods() {
-    return readJsonStorage(LOCAL_RECENT_FOODS_KEY, []);
+  getRecentFoods(childId) {
+    return childId ? readJsonStorage(`${LOCAL_RECENT_FOODS_PREFIX}${childId}`, []) : [];
   },
 
   /**
@@ -439,10 +448,6 @@ export const recipeService = {
       category: foodSnapshot?.category || null,
     };
 
-    if (foodSnapshot) {
-      this.recordRecentFood(foodSnapshot);
-    }
-
     const isChildUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(childId);
     const isFoodUUID =
       foodId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(foodId);
@@ -464,7 +469,8 @@ export const recipeService = {
           .single();
 
         if (!error && data) {
-          return formatFoodLogRow(data);
+          if (foodSnapshot) this.recordRecentFood(foodSnapshot, childId);
+          return { ...formatFoodLogRow(data), persistence: "database" };
         }
         if (error) {
           console.warn("Simpan food_logs ke Supabase gagal, gunakan fallback lokal:", error.message);
@@ -475,7 +481,7 @@ export const recipeService = {
     }
 
     // Fallback aman ke localStorage jika Supabase belum sinkron / RLS tertahan
-    const localRows = readJsonStorage(LOCAL_FOOD_LOGS_KEY, []);
+    const localRows = readRowsForWrite(LOCAL_FOOD_LOGS_KEY);
     const fallbackRow = {
       id: `local-food-${Date.now()}`,
       child_id: childId,
@@ -495,8 +501,9 @@ export const recipeService = {
       created_at: new Date().toISOString(),
     };
     localRows.unshift(fallbackRow);
-    writeJsonStorage(LOCAL_FOOD_LOGS_KEY, localRows.slice(0, 200));
-    return formatFoodLogRow(fallbackRow);
+    if (!writeJsonStorage(LOCAL_FOOD_LOGS_KEY, localRows.slice(0, 200))) throw new Error("Catatan makanan gagal disimpan ke Supabase dan perangkat ini.");
+    if (foodSnapshot) this.recordRecentFood(foodSnapshot, childId);
+    return { ...formatFoodLogRow(fallbackRow), persistence: "local" };
   },
 
   /**
@@ -537,24 +544,20 @@ export const recipeService = {
    * Menghapus catatan log makanan anak
    */
   async deleteFoodLog(logId) {
-    if (!logId) return;
+    if (!logId) throw new Error("ID catatan tidak valid.");
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(logId);
 
     if (isUUID) {
-      try {
-        const { error } = await supabase.from("food_logs").delete().eq("id", logId);
-        if (error) {
-          console.warn("Gagal hapus food_log dari Supabase:", error.message);
-        }
-      } catch (err) {
-        console.warn("Kesalahan saat hapus food_log:", err?.message || err);
-      }
+      const { data, error } = await supabase.from("food_logs").delete().eq("id", logId).select("id");
+      if (error) throw error;
+      if (!data?.length) throw new Error("Catatan makanan tidak ditemukan atau tidak dapat dihapus.");
     }
 
-    const localRows = readJsonStorage(LOCAL_FOOD_LOGS_KEY, []);
+    const localRows = readRowsForWrite(LOCAL_FOOD_LOGS_KEY);
     const nextRows = localRows.filter((row) => row.id !== logId);
+    if (!isUUID && nextRows.length === localRows.length) throw new Error("Catatan makanan lokal tidak ditemukan.");
     if (nextRows.length !== localRows.length) {
-      writeJsonStorage(LOCAL_FOOD_LOGS_KEY, nextRows);
+      if (!writeJsonStorage(LOCAL_FOOD_LOGS_KEY, nextRows)) throw new Error("Catatan lokal gagal dihapus.");
     }
   },
 

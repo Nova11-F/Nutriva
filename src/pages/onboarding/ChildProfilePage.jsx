@@ -10,6 +10,7 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import Form from "../../components/ui/Form";
 import Button from "../../components/ui/Button";
 import Spinner from "../../components/ui/Spinner";
+import ChildLoadError from "../../components/ui/ChildLoadError";
 import StepIndicator from "./components/StepIndicator";
 import Step1Identity from "./components/Step1Identity";
 import Step2Body from "./components/Step2Body";
@@ -128,14 +129,15 @@ function buildInitialValues(editing, user) {
 export default function ChildProfilePage({ mode = "onboarding" }) {
   const [params] = useSearchParams();
   const { childId } = useParams();
-  const { childList, loading } = useChild();
+  const { childList, loading, error, retry } = useChild();
   const parentOnly = mode === "onboarding" && params.get("mode") === "parent";
   const legacyEditId = params.get("edit");
   const editId = mode === "edit" ? childId : mode === "onboarding" ? legacyEditId : null;
 
-  if (loading) return <Spinner center label="Memuat data anak..." />;
   if (parentOnly)
     return <OnboardingWizard key="parent" editing={null} parentOnly />;
+  if (loading) return <Spinner center label="Memuat data anak..." />;
+  if (error) return <ChildLoadError retry={retry} />;
 
   const editing = editId ? childList.find((c) => String(c.id) === editId) : null;
   if ((mode === "edit" || (mode === "onboarding" && legacyEditId !== null)) && !editing)
@@ -148,7 +150,7 @@ function OnboardingWizard({ editing, parentOnly = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, updateProfile } = useAuth();
-  const { saveChild, updateChild } = useChild();
+  const { saveChild, updateChild, childList } = useChild();
   const { showToast } = useToast();
 
   const isEdit = Boolean(editing);
@@ -208,12 +210,27 @@ function OnboardingWizard({ editing, parentOnly = false }) {
         return;
       }
 
+      const pendingKey = `nutriva_pending_child_${user?.id}`;
+      if (!saved.current.child) {
+        let pending = null;
+        try { pending = JSON.parse(sessionStorage.getItem(pendingKey) || "null"); }
+        catch (cause) { console.warn("Penanda onboarding sebelumnya tidak dapat dibaca:", cause); }
+        if (pending?.name === data.name && pending?.birthDate === data.birthDate) {
+          saved.current.child = childList.find((c) => c.id === pending.id) || null;
+        }
+      }
       if (!saved.current.child) {
         saved.current.child = await saveChild(data);
+        sessionStorage.setItem(pendingKey, JSON.stringify({ id: saved.current.child.id, name: data.name, birthDate: data.birthDate }));
+      } else if (saved.current.child.name !== data.name || saved.current.child.birthDate !== data.birthDate ||
+        Number(saved.current.child.initialWeight) !== data.weight || Number(saved.current.child.initialHeight) !== data.height) {
+        saved.current.child = await updateChild(data, saved.current.child.id);
+        saved.current.growth = false;
+        sessionStorage.setItem(pendingKey, JSON.stringify({ id: saved.current.child.id, name: data.name, birthDate: data.birthDate }));
       }
 
       if (!saved.current.growth) {
-        await growthService.add({
+        await growthService.saveInitial({
           childId: saved.current.child.id,
           date: values.measuredAt,
           weight: Number(values.weight),
@@ -233,6 +250,7 @@ function OnboardingWizard({ editing, parentOnly = false }) {
         });
       }
 
+      sessionStorage.removeItem(pendingKey);
       showToast(`Profil ${data.name} berhasil disimpan`, "success");
       navigate(backTo);
     } catch (err) {

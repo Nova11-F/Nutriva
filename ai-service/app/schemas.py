@@ -57,7 +57,7 @@ class ChildProfile(_Strict):
     name: Optional[str] = Field(None, max_length=60, description="Nama panggilan; kirim hanya jika user setuju")
     age_months: Optional[int] = Field(None, ge=0, le=72)
     gender: Optional[Gender] = None
-    allergies: list[str] = Field(default_factory=list, max_length=15)
+    allergies: Optional[list[str]] = Field(None, max_length=15)
     food_preferences: list[str] = Field(default_factory=list, max_length=15)
 
 

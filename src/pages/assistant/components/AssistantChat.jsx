@@ -28,6 +28,7 @@ export default function AssistantChat({ child }) {
   const [cleared, setCleared] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
   const bottomRef = useRef(null);
 
   const messages = cleared ? extra : [...(history ?? []), ...extra];
@@ -47,7 +48,8 @@ export default function AssistantChat({ child }) {
 
   const handleSend = async () => {
     const text = draft.trim();
-    if (!text || sending) return;
+    if (!text || sendingRef.current) return;
+    sendingRef.current = true;
 
     const now = Date.now();
     const priorMessages = messages;
@@ -65,6 +67,9 @@ export default function AssistantChat({ child }) {
         priorMessages,
       );
       setExtra((prev) => [...prev, reply]);
+      if (reply.persistence !== "database") showToast(reply.persistence === "partial"
+        ? "Jawaban hanya tampil sementara; sebagian riwayat tersimpan di Supabase. Periksa kembali setelah refresh."
+        : "Percakapan hanya tampil sementara dan belum tersimpan di Supabase.", "error");
       if (reply.degraded)
         showToast(
           "Asisten sedang terbatas, jawaban yang ditampilkan adalah jawaban aman.",
@@ -78,12 +83,20 @@ export default function AssistantChat({ child }) {
       setDraft(text);
       showToast(err.message || "Pesan gagal dikirim", "error");
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   };
 
   const handleClear = async () => {
+    if (sendingRef.current) return;
     if (!window.confirm("Hapus seluruh percakapan?")) return;
+    if (!history?.length && extra.length > 0 && extra.every((message) => message.persistence !== "database")) {
+      setCleared(true);
+      setExtra([]);
+      showToast("Percakapan sementara dibersihkan dari tampilan.", "info");
+      return;
+    }
     try {
       await assistantService.clearHistory(child.id);
       setCleared(true);
@@ -115,6 +128,7 @@ export default function AssistantChat({ child }) {
             {messages.length > 0 && (
               <Button
                 size="sm"
+                disabled={sending}
                 variant="ghost"
                 onClick={handleClear}
                 className="flex items-center gap-1"

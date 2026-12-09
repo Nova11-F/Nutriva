@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Header from "../../../components/navigation/Header";
 import Card from "../../../components/ui/Card";
@@ -15,7 +15,10 @@ import {
 import { useChild } from "../../../hooks/useChild";
 import { growthService } from "../../../services/growthService";
 import { recipeService } from "../../../services/recipeService";
-import { todayISO } from "../../../utils/formatDate";
+import { getAgeInMonths } from "../../../utils/formatDate";
+import { useCalendarDate } from "../../../hooks/useCalendarDate";
+import { childAllergies } from "../../../utils/recipeSafety";
+import { activeMealPlan, mealChecklistKey } from "../../../utils/mealSchedule";
 import Reveal from "../../../components/Reveal";
 
 const DAY_NAMES = [
@@ -27,14 +30,6 @@ const DAY_NAMES = [
   "Jumat",
   "Sabtu",
 ];
-
-function getDiffMonths(birthDateStr, targetDateStr = new Date()) {
-  if (!birthDateStr) return 0;
-  const b = new Date(birthDateStr);
-  const t = new Date(targetDateStr);
-  const diffTime = t - b;
-  return Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24 * 30.4375)));
-}
 
 function getMpasiPhase(ageMonths) {
   if (ageMonths < 6) return "Fase ASI Eksklusif";
@@ -641,32 +636,37 @@ export default function HomeDashboard({ child }) {
   const navigate = useNavigate();
   const { childList, selectChild } = useChild();
 
-  const [latestGrowth, setLatestGrowth] = useState(null);
+  const [growthState, setGrowthState] = useState({ childId: null, record: null });
   const [mealList, setMealList] = useState([]);
+  const [scheduleKey, setScheduleKey] = useState("");
+  const [scheduleSource, setScheduleSource] = useState("default");
+  const scheduleRequest = useRef(0);
 
   const currentChild = child || childList[0] || null;
+  const latestGrowth = growthState.childId === currentChild?.id ? growthState.record : null;
   const childName = currentChild?.name ?? "Si Kecil";
   const initial = currentChild?.name
     ? currentChild.name.slice(0, 2).toUpperCase()
     : "AN";
 
   const ageMonths = useMemo(() => {
-    return getDiffMonths(currentChild?.birthDate);
+    return getAgeInMonths(currentChild?.birthDate) ?? 0;
   }, [currentChild?.birthDate]);
 
   const mpasiPhase = useMemo(() => {
     return getMpasiPhase(ageMonths);
   }, [ageMonths]);
 
-  const today = todayISO();
-  const dayName = DAY_NAMES[new Date().getDay()];
+  const today = useCalendarDate();
+  const visibleMeals = scheduleKey.startsWith(`nutriva_meal_done_${currentChild?.id}_${today}_`) ? mealList : [];
+  const dayName = DAY_NAMES[new Date(`${today}T12:00:00`).getDay()];
 
   // Load pengukuran terakhir dari Supabase
   const loadGrowth = useCallback(async () => {
     if (!currentChild?.id) return;
     try {
       const data = await growthService.getLatest(currentChild.id);
-      setLatestGrowth(data);
+      setGrowthState({ childId: currentChild.id, record: data });
     } catch (e) {
       console.error("Gagal load latest growth:", e);
     }
@@ -678,19 +678,21 @@ export default function HomeDashboard({ child }) {
 
   // Muat jadwal makan tersimpan atau rotasi harian dengan status checklist persisten
   const loadMealSchedule = useCallback(async () => {
-    const storageKey = `nutriva_meal_done_${currentChild?.id || "default"}_${today}`;
-    const baseSchedule = getScheduleForAge(ageMonths);
+    const requestId = ++scheduleRequest.current;
+    const baseSchedule = childAllergies(currentChild)?.length === 0 ? getScheduleForAge(ageMonths) : [];
 
     let activeSchedule = baseSchedule;
+    let planId = "default";
     if (currentChild?.id) {
       try {
         const savedPlans = await recipeService.getSavedMealPlans(
           currentChild.id,
         );
-        if (savedPlans && savedPlans.length > 0) {
-          const latestPlan = savedPlans[0];
+        const latestPlan = activeMealPlan(savedPlans, today, new Date(`${today}T12:00:00`).getDay());
+        if (latestPlan) {
           const sessions = latestPlan.input_preferences?.sessions;
           if (Array.isArray(sessions) && sessions.length > 0) {
+            planId = latestPlan.id;
             activeSchedule = sessions.map((s, idx) => ({
               time: s.time || "12:00",
               title: s.type || "Makan",
@@ -706,6 +708,8 @@ export default function HomeDashboard({ child }) {
       }
     }
 
+    const storageKey = mealChecklistKey(currentChild?.id || "default", today, planId);
+    if (requestId !== scheduleRequest.current) return;
     try {
       const savedDone = JSON.parse(localStorage.getItem(storageKey) || "{}");
       const mapped = activeSchedule.map((item, idx) => ({
@@ -713,10 +717,14 @@ export default function HomeDashboard({ child }) {
         done: savedDone[idx] !== undefined ? !!savedDone[idx] : false,
       }));
       setMealList(mapped);
+      setScheduleKey(storageKey);
+      setScheduleSource(planId === "default" ? "default" : String(planId).startsWith("local-") ? "local" : "custom");
     } catch {
       setMealList(activeSchedule);
+      setScheduleKey(storageKey);
+      setScheduleSource(planId === "default" ? "default" : String(planId).startsWith("local-") ? "local" : "custom");
     }
-  }, [currentChild?.id, ageMonths, today]);
+  }, [currentChild, ageMonths, today]);
 
   useEffect(() => {
     loadMealSchedule();
@@ -727,12 +735,11 @@ export default function HomeDashboard({ child }) {
       const nextList = prev.map((m, i) =>
         i === index ? { ...m, done: !m.done } : m,
       );
-      const storageKey = `nutriva_meal_done_${currentChild?.id || "default"}_${today}`;
       const doneMap = {};
       nextList.forEach((m, i) => {
         doneMap[i] = m.done;
       });
-      localStorage.setItem(storageKey, JSON.stringify(doneMap));
+      localStorage.setItem(scheduleKey, JSON.stringify(doneMap));
       return nextList;
     });
   };
@@ -740,13 +747,12 @@ export default function HomeDashboard({ child }) {
   const resetTodayMeal = () => {
     if (!window.confirm("Atur ulang status selesai jadwal makan hari ini?"))
       return;
-    const storageKey = `nutriva_meal_done_${currentChild?.id || "default"}_${today}`;
-    localStorage.removeItem(storageKey);
+    localStorage.removeItem(scheduleKey);
     setMealList((prev) => prev.map((m) => ({ ...m, done: false })));
   };
 
-  const totalMeals = mealList.length;
-  const completedMeals = mealList.filter((m) => m.done).length;
+  const totalMeals = visibleMeals.length;
+  const completedMeals = visibleMeals.filter((m) => m.done).length;
   const allCompleted = totalMeals > 0 && completedMeals === totalMeals;
   const progressPercent =
     totalMeals > 0 ? Math.round((completedMeals / totalMeals) * 100) : 0;
@@ -821,15 +827,7 @@ export default function HomeDashboard({ child }) {
   }, [latestGrowth, currentChild]);
 
   // List alergen anak
-  const allergies = useMemo(() => {
-    if (
-      Array.isArray(currentChild?.avoidedFoods) &&
-      currentChild.avoidedFoods.length > 0
-    ) {
-      return currentChild.avoidedFoods;
-    }
-    return [];
-  }, [currentChild]);
+  const allergies = childAllergies(currentChild);
 
   return (
     <>
@@ -840,7 +838,7 @@ export default function HomeDashboard({ child }) {
           <div className="flex gap-2 overflow-x-auto pb-1">
             {childList.map((t) => {
               const isActive = t.id === currentChild?.id;
-              const tAge = getDiffMonths(t.birthDate);
+              const tAge = getAgeInMonths(t.birthDate) ?? 0;
               return (
                 <Button
                   key={t.id}
@@ -894,7 +892,7 @@ export default function HomeDashboard({ child }) {
                   {birthDateFormatted})
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  {allergies.length > 0 ? (
+                  {allergies?.length > 0 ? (
                     allergies.map((allergy) => (
                       <span
                         key={allergy}
@@ -905,7 +903,7 @@ export default function HomeDashboard({ child }) {
                     ))
                   ) : (
                     <span className="rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-xs font-medium text-gray-500">
-                      Bebas Alergi
+                      {allergies === null ? "Alergi belum tersedia" : "Bebas Alergi"}
                     </span>
                   )}
                   <span className="rounded-full bg-soft px-3 py-1 text-xs font-medium text-primary">
@@ -991,15 +989,16 @@ export default function HomeDashboard({ child }) {
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-lg font-bold text-text">
-                    Jadwal Makan & Rekomendasi Menu {childName} Hari Ini
+                    Jadwal Makan {childName} Hari Ini
                   </h3>
                   <span className="rounded-full bg-soft px-2.5 py-0.5 text-xs font-semibold text-primary">
                     {dayName}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500 mt-0.5">
-                  Jadwal berotasi otomatis setiap hari sesuai usia ({ageMonths}{" "}
-                  bulan) dan preferensi makanan.
+                  {scheduleSource === "default" ? `Contoh jadwal umum untuk usia ${ageMonths} bulan; periksa bahan sebelum menyajikan.` :
+                    scheduleSource === "local" ? "Jadwal buatan Anda, hanya tersimpan di perangkat ini. Bahan menu kustom belum diverifikasi." :
+                    "Jadwal buatan Anda. Bahan menu kustom belum diverifikasi."}
                 </p>
               </div>
               {completedMeals > 0 && (
@@ -1053,7 +1052,8 @@ export default function HomeDashboard({ child }) {
             )}
 
             <ol className="flex flex-col gap-3">
-              {mealList.map((m, idx) => (
+              {visibleMeals.length === 0 && <p className="text-sm text-warning">Belum ada jadwal yang dapat diverifikasi untuk profil ini hari ini. Periksa resep dan bahan sebelum menyajikan makanan.</p>}
+              {visibleMeals.map((m, idx) => (
                 <Reveal key={m.time + idx} variant="pop-up" delay={idx * 0.05}>
                   <li
                     key={m.time + idx}
@@ -1118,7 +1118,7 @@ export default function HomeDashboard({ child }) {
 
         {/* Protokol Alergi atau Rekomendasi Khusus */}
         <Reveal variant="slide-up">
-        {allergies.length > 0 ? (
+        {allergies?.length > 0 ? (
           <Card
             variant="warning"
             className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between"
@@ -1130,10 +1130,7 @@ export default function HomeDashboard({ child }) {
                   Protokol Alergi {childName}: {allergies.join(", ")}
                 </h3>
                 <p className="mt-1 text-sm text-gray-600">
-                  Sistem Nutriva memfilter bahan pemicu alergi dari rekomendasi
-                  menu. Jika memperkenalkan makanan baru, berikan satu jenis
-                  selama 3 hari berturut-turut untuk memantau respons tubuh si
-                  kecil.
+                  Rekomendasi personal hanya ditampilkan bila usia dan bahan resep dapat diperiksa terhadap alergi yang dicatat. Tetap periksa bahan dan label kemasan sebelum menyajikan.
                 </p>
               </div>
             </div>

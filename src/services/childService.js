@@ -61,7 +61,7 @@ export const childService = {
 
     if (error) {
       console.error("Gagal mengambil data anak:", error.message);
-      return [];
+      throw error;
     }
 
     return (data || []).map(mapChild);
@@ -117,6 +117,8 @@ export const childService = {
     }
     if (data.birthDate) updates.birth_date = data.birthDate;
     if (data.gender) updates.gender = data.gender;
+    if (data.weight !== undefined) updates.initial_weight_kg = data.weight;
+    if (data.height !== undefined) updates.initial_height_cm = data.height;
     if (data.allergies !== undefined) updates.avoided_foods = data.allergies;
     if (data.favoriteFoods !== undefined) updates.dietary_preferences = data.favoriteFoods;
     if (data.photo !== undefined) updates.photo_url = data.photo;
@@ -155,14 +157,30 @@ export const childService = {
    * Menghapus profil anak dari Supabase
    */
   async remove(id) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("children")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .select("id");
 
     if (error) {
       console.error("Gagal menghapus profil anak:", error.message);
       throw error;
     }
+    if (!data?.length) throw new Error("Profil anak tidak ditemukan atau tidak dapat dihapus.");
+    for (const [key, field] of [
+      ["nutriva_growth_records", "childId"],
+      ["nutriva_food_logs_local", "child_id"],
+      ["nutriva_saved_meal_plans", "child_id"],
+    ]) {
+      try {
+        const rows = JSON.parse(localStorage.getItem(key) || "[]");
+        localStorage.setItem(key, JSON.stringify(rows.filter((row) => row[field] !== id)));
+      } catch (cause) {
+        console.warn("Gagal membersihkan salinan lokal profil yang telah dihapus:", cause);
+      }
+    }
+    try { localStorage.removeItem(`nutriva_recent_foods_local_${id}`); }
+    catch (cause) { console.warn("Gagal membersihkan daftar makanan terbaru lokal:", cause); }
   },
 };

@@ -13,7 +13,7 @@ from .config import ROOT, LLMConfig
 from .knowledge import retrieve
 from .prompts import PROMPT_VERSION, SYSTEM_PROMPT, build_user_message
 from .providers import LLMError, complete
-from .recipes import build_recipe_chunk, has_specific_ingredient
+from .recipes import build_recipe_chunk, has_specific_ingredient, match_recipes, mentions_allergen
 from .safety import DOSAGE_TEMPLATE, EMERGENCY_TEMPLATE, postcheck, precheck, violations
 
 sys.path.insert(0, str(ROOT / "src"))
@@ -21,17 +21,24 @@ sys.path.insert(0, str(ROOT / "src"))
 DISCLAIMER = ("Jawaban ini bersifat edukasi dan tidak menggantikan pemeriksaan tenaga kesehatan. "
               "Untuk kondisi darurat, segera ke fasilitas kesehatan terdekat.")
 
+PERSONAL_RECIPE_QUERY = re.compile(
+    r"\b(menu|resep|masak|masakan|olahan|lauk|camilan|selingan|sarapan|makanan|"
+    r"makan\s+(siang|malam)|(?:contoh|ide|pilihan|rekomendasi)\s+mp-?asi|"
+    r"(?:rekomendasi|sumber|pilihan)\s+protein|protein\s+(apa|untuk)|"
+    r"boleh\b.{0,60}\b(makan|konsumsi))\b",
+    re.I,
+)
+
 TOPIC_FALLBACKS = [
     {
         "keywords": ["mpasi", "menu", "makan", "resep", "porsi", "jadwal"],
         "answer": (
-            "Untuk MPASI, pastikan memenuhi prinsip gizi seimbang: karbohidrat (beras/ubi/kentang), "
-            "protein hewani utama (telur, ayam, hati ayam, ikan, atau daging), lemak tambahan (minyak kelapa, "
-            "santan, atau mentega), serta sedikit sayur sebagai pengenalan serat. Tekstur disesuaikan usia: "
+            "Untuk MPASI, pilih bahan dari kelompok karbohidrat, protein, lemak, dan sayur sesuai usia serta "
+            "catatan alergi anak. Periksa setiap bahan dan label kemasan sebelum menyajikan. Tekstur disesuaikan usia: "
             "halus (puree/bubur saring) untuk 6-8 bulan, cincang halus/kasar untuk 9-11 bulan, dan makanan "
             "keluarga setelah 12 bulan. Rekomendasi resep lengkap dapat Anda temukan di menu Nutrisi."
         ),
-        "actions": ["Berikan protein hewani di setiap jadwal makan", "Atur jadwal 3x makan utama & 2x camilan"],
+        "actions": ["Periksa bahan terhadap catatan alergi anak", "Atur jadwal makan sesuai usia anak"],
         "sources": ["Pedoman PMBA Kemenkes RI & WHO", "Buku KIA Kemenkes RI"],
     },
     {
@@ -60,12 +67,10 @@ TOPIC_FALLBACKS = [
     {
         "keywords": ["protein", "hewani", "telur", "ikan", "daging", "ayam", "hati"],
         "answer": (
-            "Protein hewani adalah kunci pencegahan stunting pada balita karena mengandung asam amino esensial lengkap "
-            "serta mikronutrien tinggi seperti zat besi, seng (zinc), dan vitamin B12. Contoh sumber protein hewani "
-            "terbaik dan terjangkau: telur ayam, hati ayam/sapi, ikan lokal (kembung, lele, gabus), serta daging ayam/sapi. "
-            "Dianjurkan menyajikan minimal satu jenis protein hewani pada setiap sesi makan anak."
+            "Protein hewani dapat menjadi bagian dari pola makan anak sesuai usia. Pilih bahan yang tidak tercatat "
+            "sebagai pemicu alergi, periksa label kemasan, dan minta saran tenaga kesehatan bila pilihan bahan belum jelas."
         ),
-        "actions": ["Berikan minimal satu jenis protein hewani setiap kali makan", "Prioritaskan telur dan hati ayam"],
+        "actions": ["Periksa setiap bahan terhadap catatan alergi anak"],
         "sources": ["Pedoman Gizi Seimbang Kemenkes RI", "WHO Infant Feeding Guidelines"],
     },
     {
@@ -85,7 +90,7 @@ TOPIC_FALLBACKS = [
 FALLBACK = {
     "answer": (
         "Sebagai panduan nutrisi balita berstandar Kemenkes RI dan WHO: prioritaskan makanan padat gizi "
-        "dengan kecukupan karbohidrat, protein hewani (telur, ikan, daging, ayam), lemak sehat, serta vitamin & mineral. "
+        "dengan kecukupan karbohidrat, protein, lemak sehat, serta vitamin dan mineral sesuai usia dan alergi anak. "
         "Pastikan kebersihan makanan dan pantau rutin grafik pertumbuhan setiap bulan di Posyandu."
     ),
     "actions": ["Terapkan gizi seimbang harian", "Pantau pertumbuhan di Posyandu"],
@@ -160,6 +165,27 @@ def ask(question: str, child_profile: dict | None = None, growth_input: dict | N
         from inference import predict  # model Sprint 2 (WHO engine + Random Forest)
         growth = predict(growth_input)
 
+    # Nama resep untuk profil anak hanya boleh berasal dari katalog yang lolos pemeriksaan.
+    # Jawaban deterministik ini juga menutup jalur fallback saat LLM tidak tersedia.
+    if route == "normal" and child_profile is not None and PERSONAL_RECIPE_QUERY.search(question):
+        matches = match_recipes(question, child_profile, limit=3)
+        if matches:
+            names = ", ".join(r["title"] for r in matches)
+            answer = (f"Halo Ayah dan Bunda! Resep katalog yang sesuai data usia dan alergi yang tercatat: {names}. "
+                      "Periksa kembali seluruh bahan dan label kemasan sebelum menyajikan.")
+            sources = ["Katalog Resep Nutriva"]
+            source_details = [{"title": "Katalog Resep Nutriva", "reference": "Katalog resep aplikasi", "url": None}]
+        else:
+            answer = ("Halo Ayah dan Bunda! Belum ada resep katalog yang dapat diverifikasi untuk usia dan "
+                      "catatan alergi anak ini. Periksa informasi alergi dan bahan terlebih dahulu.")
+            sources, source_details = [], []
+        meta["guardrail_flags"].append("recipe_catalog_only")
+        meta["latency_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        return {"answer": answer, "actions": ["Periksa bahan dan label kemasan sebelum menyajikan"],
+                "sources": sources, "source_details": source_details,
+                "refer_to_professional": bool(growth and growth.get("alert") in {"attention", "refer"}),
+                "disclaimer": DISCLAIMER, "meta": meta}
+
     # pertanyaan lanjutan pendek ("kalau 9 bulan?") butuh konteks pertanyaan user sebelumnya;
     # pertanyaan menu/usia umum diperkaya rentang usia; jika menyebut bahan spesifik, fokus ke bahan tsb
     query = f"{question} {prev_user[:300]}" if prev_user and len(question.split()) < 8 else question
@@ -227,6 +253,18 @@ def ask(question: str, child_profile: dict | None = None, growth_input: dict | N
         if growth and growth.get("alert") in {"attention", "refer"} and not resp["refer_to_professional"]:
             resp["refer_to_professional"] = True
             meta["guardrail_flags"].append("forced_referral_growth_alert")
+
+    allergies = (child_profile or {}).get("allergies")
+    if isinstance(allergies, list) and allergies and mentions_allergen(
+        " ".join([resp.get("answer", "")] + list(resp.get("actions", []))), allergies
+    ):
+        resp = {
+            "answer": "Halo Ayah dan Bunda! Jawaban ini belum dapat diverifikasi terhadap catatan alergi anak. "
+                      "Periksa seluruh bahan dan label kemasan, lalu konsultasikan pilihan makanan kepada tenaga kesehatan.",
+            "actions": ["Periksa bahan dan label kemasan sebelum menyajikan"],
+            "sources": [], "refer_to_professional": True,
+        }
+        meta["guardrail_flags"].append("allergen_in_answer")
 
     if resp.get("answer") and not resp["answer"].strip().startswith(("Halo Ayah dan Bunda", "Halo Ayah & Bunda")):
         resp["answer"] = f"Halo Ayah dan Bunda! {resp['answer'].strip()}"

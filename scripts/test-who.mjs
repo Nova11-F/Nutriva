@@ -9,7 +9,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const src = readFileSync(join(root, "src/lib/whoGrowth.js"), "utf8");
 const data = readFileSync(join(root, "src/data/who/who_lms.json"), "utf8");
 // Node belum bisa impor JSON tanpa import attributes; sisipkan data sebagai konstanta.
-const patched = src.replace(/import who from "[^"]+";/, `const who = ${data};`);
+const dateUtils = readFileSync(join(root, "src/utils/formatDate.js"), "utf8").replace(/^export /gm, "");
+const patched = src.replace(/import who from "[^"]+";/, `const who = ${data};`)
+  .replace(/import \{ getAgeInMonths \} from "[^"]+";/, dateUtils);
 const dir = mkdtempSync(join(tmpdir(), "who-"));
 const file = join(dir, "whoGrowth.mjs");
 writeFileSync(file, patched);

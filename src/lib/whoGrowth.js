@@ -8,6 +8,7 @@
  * Usia dibulatkan ke bawah ke bulan penuh, sama dengan engine Python.
  */
 import who from "../data/who/who_lms.json";
+import { getAgeInMonths } from "../utils/formatDate";
 
 const T = who.tables;
 
@@ -97,11 +98,7 @@ export function classifyWhz(z) {
 
 /** Usia dalam bulan penuh pada tanggal tertentu (hari lahir belum lewat = belum genap). */
 export function ageInMonthsAt(birthDate, atDate = new Date()) {
-  const b = new Date(birthDate);
-  const d = new Date(atDate);
-  let m = (d.getFullYear() - b.getFullYear()) * 12 + (d.getMonth() - b.getMonth());
-  if (d.getDate() < b.getDate()) m -= 1;
-  return Math.max(0, m);
+  return getAgeInMonths(birthDate, atDate);
 }
 
 /**

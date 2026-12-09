@@ -12,13 +12,22 @@ export function ChildProvider({ children }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
 
-  const [record, setRecord] = useState({ userId: null, list: EMPTY });
+  const [record, setRecord] = useState({ userId: null, list: EMPTY, error: null });
+  const [reload, setReload] = useState(0);
   const [activeId, setActiveId] = useState(
-    () => localStorage.getItem(ACTIVE_KEY) || null
+    () => {
+      try { return localStorage.getItem(ACTIVE_KEY) || null; }
+      catch { return null; }
+    }
   );
 
   const childList = record.userId === userId ? record.list : EMPTY;
   const loading = userId !== null && record.userId !== userId;
+  const error = record.userId === userId ? record.error : null;
+  const retry = useCallback(() => {
+    setRecord({ userId: null, list: EMPTY, error: null });
+    setReload((n) => n + 1);
+  }, []);
 
   const child = childList.find((c) => c.id === activeId) ?? childList[0] ?? null;
 
@@ -29,33 +38,36 @@ export function ChildProvider({ children }) {
     childService
       .getAllByUserId(userId)
       .then((list) => {
-        if (!ignore) setRecord({ userId, list });
+        if (!ignore) setRecord({ userId, list, error: null });
       })
-      .catch(() => {
-        if (!ignore) setRecord({ userId, list: EMPTY });
+      .catch((cause) => {
+        if (!ignore) setRecord({ userId, list: EMPTY, error: cause });
       });
 
     return () => {
       ignore = true;
     };
-  }, [userId]);
+  }, [userId, reload]);
 
   const selectChild = useCallback((id) => {
     setActiveId(id);
-    localStorage.setItem(ACTIVE_KEY, String(id));
+    try { localStorage.setItem(ACTIVE_KEY, String(id)); }
+    catch (cause) { console.warn("Pilihan anak tidak tersimpan di perangkat ini:", cause); }
   }, []);
 
   const saveChild = useCallback(
     async (data) => {
+      if (loading || error) throw new Error("Profil anak belum berhasil dimuat. Coba lagi sebelum menambah profil.");
       const created = await childService.create(userId, data);
       setRecord((prev) => ({
         userId,
         list: [...(prev.userId === userId ? prev.list : []), created],
+        error: null,
       }));
       selectChild(created.id);
       return created;
     },
-    [userId, selectChild]
+    [userId, selectChild, loading, error]
   );
 
   const updateChild = useCallback(
@@ -79,8 +91,8 @@ export function ChildProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ child, childList, loading, selectChild, saveChild, updateChild, clearChild }),
-    [child, childList, loading, selectChild, saveChild, updateChild, clearChild]
+    () => ({ child, childList, loading, error, retry, selectChild, saveChild, updateChild, clearChild }),
+    [child, childList, loading, error, retry, selectChild, saveChild, updateChild, clearChild]
   );
 
   return <ChildContext.Provider value={value}>{children}</ChildContext.Provider>;

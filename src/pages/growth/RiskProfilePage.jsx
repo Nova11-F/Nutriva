@@ -5,6 +5,8 @@ import Form from "../../components/ui/Form";
 import Input, { Select } from "../../components/ui/Input";
 import Button from "../../components/ui/Button";
 import NoChildState from "../../components/ui/NoChildState";
+import ChildLoadError from "../../components/ui/ChildLoadError";
+import Spinner from "../../components/ui/Spinner";
 import { useChild } from "../../hooks/useChild";
 import { useToast } from "../../hooks/useToast";
 import { growthService } from "../../services/growthService";
@@ -18,7 +20,9 @@ import {
 import Reveal from "../../components/Reveal";
 
 export default function RiskProfilePage() {
-  const { child, updateChild } = useChild();
+  const { child, updateChild, loading, error, retry } = useChild();
+  if (loading) return <Spinner center label="Memuat data anak..." />;
+  if (error) return <ChildLoadError retry={retry} />;
   if (!child) return <NoChildState feature="profil risiko" />;
   // key: reset isian form saat anak aktif berganti
   return (

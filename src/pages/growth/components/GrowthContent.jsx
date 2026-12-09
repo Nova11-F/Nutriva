@@ -28,6 +28,7 @@ import { growthService } from "../../../services/growthService";
 import { classifyHaz, classifyWaz, classifyWhz } from "../../../lib/whoGrowth";
 import RiskProfileCard from "./RiskProfileCard";
 import Reveal from "../../../components/Reveal";
+import { getAgeInMonths } from "../../../utils/formatDate";
 
 const chartTabs = [
   { key: "weight", title: "Berat Badan", unit: "kg", color: "#15803d" },
@@ -58,11 +59,7 @@ const formatMonthLabel = (iso) => {
 };
 
 function getDiffMonths(birthDateStr, targetDateStr = new Date()) {
-  if (!birthDateStr) return 0;
-  const b = new Date(birthDateStr);
-  const t = new Date(targetDateStr);
-  const diffTime = t - b;
-  return Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24 * 30.4375)));
+  return getAgeInMonths(birthDateStr, targetDateStr) ?? 0;
 }
 
 export default function GrowthContent() {
@@ -85,6 +82,7 @@ export default function GrowthContent() {
       null
     );
   }, [childList, selectedChildId, activeChild]);
+  const visibleRecords = useMemo(() => records.filter((row) => row.childId === currentChild?.id), [records, currentChild?.id]);
 
   // Muat data pengukuran dari Supabase
   const loadRecords = useCallback(async () => {
@@ -112,7 +110,7 @@ export default function GrowthContent() {
 
   // Siapkan data untuk grafik
   const chartData = useMemo(() => {
-    return records.map((r) => ({
+    return visibleRecords.map((r) => ({
       id: r.id,
       date: r.date,
       label: formatMonthLabel(r.date),
@@ -121,11 +119,11 @@ export default function GrowthContent() {
       head: r.headCircumference ?? 0,
       note: r.insightMessage || "",
     }));
-  }, [records]);
+  }, [visibleRecords]);
 
   // Data pengukuran terakhir dan delta
   const latestMetric = useMemo(() => {
-    if (records.length === 0) {
+    if (visibleRecords.length === 0) {
       const initW =
         currentChild?.initialWeightKg ??
         currentChild?.initialWeight ??
@@ -147,8 +145,8 @@ export default function GrowthContent() {
       };
     }
 
-    const latest = records[records.length - 1];
-    const prev = records.length > 1 ? records[records.length - 2] : null;
+    const latest = visibleRecords[visibleRecords.length - 1];
+    const prev = visibleRecords.length > 1 ? visibleRecords[visibleRecords.length - 2] : null;
 
     let deltaWeight = "Pengukuran pertama";
     let deltaHeight = "Pengukuran pertama";
@@ -186,7 +184,7 @@ export default function GrowthContent() {
       needsAttention: latest.needsAttention,
       insightMessage: latest.insightMessage,
     };
-  }, [records, currentChild]);
+  }, [visibleRecords, currentChild]);
 
   // Status per indikator (kategori Permenkes RI No. 2/2020, z-score WHO 2006)
   const detections = useMemo(() => {
@@ -249,7 +247,7 @@ export default function GrowthContent() {
   };
 
   const activeTab = chartTabs.find((t) => t.key === tab);
-  const history = useMemo(() => [...records].reverse(), [records]);
+  const history = useMemo(() => [...visibleRecords].reverse(), [visibleRecords]);
 
   return (
     <>
@@ -376,7 +374,7 @@ export default function GrowthContent() {
           <Reveal variant="slide-up">
             <RiskProfileCard
               child={currentChild}
-              latestRecord={records[records.length - 1]}
+              latestRecord={visibleRecords[visibleRecords.length - 1]}
             />
           </Reveal>
         )}
@@ -670,6 +668,7 @@ export default function GrowthContent() {
                           <p className="font-semibold text-text">
                             {formatDate(r.date)}
                           </p>
+                          {r.persistence === "local" && <span className="text-xs text-warning">Hanya di perangkat ini</span>}
                           <Button
                             aria-label="Hapus"
                             className="text-gray-400 hover:text-red-500"

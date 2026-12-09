@@ -66,35 +66,60 @@ def _tokens(text: str) -> list[str]:
 def _has_allergy(recipe: dict, allergies: list[str]) -> bool:
     if not allergies:
         return False
-    hay = " ".join(recipe.get("allergens", []) + recipe.get("ingredients", []) + [recipe["title"]]).lower()
+    hay = " " + re.sub(r"[^a-z0-9]+", " ", " ".join(recipe.get("allergens", []) + recipe.get("ingredients", []) + [recipe["title"]]).lower()) + " "
+    groups = {
+        "telur": ["telur", "egg", "puyuh"],
+        "susu": ["susu", "milk", "dairy", "keju", "yoghurt", "yogurt", "mentega", "butter", "ub"],
+        "kacang": ["kacang", "peanut", "almond", "mete"],
+        "ikan": ["ikan", "fish", "salmon", "tuna", "lele", "patin", "tongkol", "tenggiri"],
+        "seafood": ["seafood", "udang", "shrimp", "prawn", "kepiting", "lobster", "rajungan"],
+        "gandum": ["gandum", "wheat", "gluten", "terigu", "roti", "mie", "pasta"],
+        "kedelai": ["kedelai", "soy", "tahu", "tempe", "kecap"],
+        "wijen": ["wijen", "sesame"],
+        "moluska": ["moluska", "kerang", "tiram", "cumi", "sotong"],
+    }
     for a in allergies:
-        term = str(a).strip().lower()
-        if term and term in hay:
+        parts = [re.sub(r"[^a-z0-9]+", " ", part.lower()).strip()
+                 for part in re.split(r"[,/;&]|\bdan\b", str(a), flags=re.I)]
+        parts = [part for part in parts if part]
+        if not parts:
             return True
+        for term in parts:
+            aliases = [alias for values in groups.values()
+                       if any(f" {item} " in f" {term} " for item in values)
+                       for alias in values] or [term]
+            if any(f" {alias} " in hay for alias in aliases):
+                return True
     return False
+
+
+def mentions_allergen(text: str, allergies: list[str]) -> bool:
+    """Conservative final check for personal answers, including LLM and fallback text."""
+    return _has_allergy({"title": text, "ingredients": [], "allergens": []}, allergies)
 
 
 def match_recipes(question: str, child_profile: dict | None = None, limit: int = 4) -> list[dict]:
     """Cari maksimal `limit` resep Nutriva paling cocok dgn bahan di pertanyaan, usia anak, & alergi."""
     prof = child_profile or {}
     age = prof.get("age_months")
-    allergies = prof.get("allergies") or []
+    allergies = prof.get("allergies")
+    if isinstance(age, bool) or not isinstance(age, int) or not isinstance(allergies, list):
+        return []
     prefs = [str(p).lower() for p in (prof.get("food_preferences") or [])]
     q_toks = _tokens(question)
 
     scored = []
     for idx, r in enumerate(load_recipes()):
+        if not (r["min_age"] <= age <= r["max_age"]):
+            continue
+        if allergies and (not r.get("ingredients") or any(re.match(r"^(kaldu|tepung|saus|saos)$", str(ing).lower().strip()) for ing in r["ingredients"])):
+            continue
         if _has_allergy(r, allergies):
             continue
         hay = (r["title"] + " " + " ".join(r.get("ingredients", []))).lower()
         ing_hits = sum(1 for t in q_toks if t in hay)
 
-        age_score = 0
-        if age is not None:
-            if r["min_age"] <= age <= r["max_age"]:
-                age_score = 6
-            elif abs(age - r["min_age"]) <= 3 or abs(age - r["max_age"]) <= 3:
-                age_score = 2
+        age_score = 6
 
         pref_hits = sum(1 for p in prefs if p and p in hay)
         # Variasi urutan deterministik berbasis teks pertanyaan agar pertanyaan umum tidak selalu berurutan sama
@@ -129,8 +154,6 @@ def build_recipe_chunk(question: str, child_profile: dict | None = None, limit: 
     for r in matches:
         ings = ", ".join(r["ingredients"][:7])
         age_note = f"usia {r['min_age']}-{r['max_age']} bulan"
-        if age is not None and age > r["max_age"]:
-            age_note += ", dapat disesuaikan tekstur/porsinya untuk usia anak saat ini"
         lines.append(f"- {r['title']} ({age_note}, kategori hemat/biaya {r['budget']}; bahan: {ings})")
     return Chunk(
         doc_id="katalog-resep-nutriva",
